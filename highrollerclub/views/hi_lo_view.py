@@ -446,6 +446,8 @@ class HiLoView(discord.ui.View):
 
     @one_at_a_time
     async def _start_game(self, interaction: discord.Interaction, bet: int) -> None:
+        if self._in_hand:  # a stale click can't start a hand on top of one in progress
+            return
         member = self._member
         conf   = self._conf
         user   = self._user
@@ -562,8 +564,8 @@ class HiLoView(discord.ui.View):
             total_payout += bonus_token_bonus(raw_payout, bet)
 
         # Credit winnings and record.
-        await credit_balance(member, conf, user, total_payout, interaction=interaction)
-        record_win(conf, user, "hilo", total_payout, bet)
+        short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
+        record_win(conf, user, "hilo", total_payout - short, bet)
 
         new_rank   = evaluate_rank(conf, user)
         rank_changed = new_rank != user.rank
