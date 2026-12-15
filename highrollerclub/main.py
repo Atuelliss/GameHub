@@ -14,6 +14,7 @@ from redbot.core.data_manager import cog_data_path
 from .abc import CompositeMetaClass
 from .commands import Commands
 from .common import write_json_atomic
+from .common.fair_play import forget_player
 from .common.models import DB
 from .listeners import Listeners
 from .tasks import TaskLoops
@@ -77,6 +78,12 @@ class HighRollerClub(
             # Drop (without refunding) any Texas Hold'em table chips held for them.
             if conf.holdem_escrow.pop(user_id, None) is not None:
                 removed = True
+            # Drop (without refunding) any Club Poker stake held for them, and their fair play records.
+            for hold in conf.clubpoker_holds.values():
+                if hold.stakes.pop(user_id, None) is not None:
+                    removed = True
+            if forget_player(conf, user_id):
+                removed = True
             if user_id in conf.blacklisted_users and requester != "user":
                 conf.blacklisted_users.remove(user_id)
                 removed = True
@@ -117,6 +124,7 @@ class HighRollerClub(
         self.start_background_tasks()
         await self.hr_recover()  # refund any horse race interrupted by a restart
         await self.hd_recover()  # refund Texas Hold'em stacks left at tables by a restart
+        await self.cp_recover()  # refund Club Poker hands cut off by a restart
         log.info("Config loaded")
 
     async def cog_unload(self) -> None:
@@ -126,6 +134,7 @@ class HighRollerClub(
         if self._db_loaded:
             await self.hr_shutdown()  # refund open horse races before the final save
             await self.hd_shutdown()  # close Texas Hold'em tables and refund every stack
+            await self.cp_shutdown()  # stop Club Poker hands and refund their antes and bets
         await self._final_save()
 
     # ------------------------------------------------------------------

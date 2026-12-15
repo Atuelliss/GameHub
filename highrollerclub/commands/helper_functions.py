@@ -283,8 +283,32 @@ def add_wagered(user: User, game_slug: str, amount: int) -> None:
     user.game_total_wagered[game_slug] = user.game_total_wagered.get(game_slug, 0) + amount
 
 
+def _bump(stat: dict[str, int], game_slug: str, amount: int = 1) -> None:
+    stat[game_slug] = stat.get(game_slug, 0) + amount
+
+
+def ranked_stat(user: User, stat: str, game_slug: str) -> int:
+    """A per-game stat as leaderboards see it: unranked plays left out.
+
+    Only the counted totals have an unranked part (wins, losses, winnings); the
+    record stats (biggest win, bet, loss) are never updated by unranked plays.
+    """
+    value = getattr(user, stat, {}).get(game_slug, 0)
+    unranked = _UNRANKED_PART.get(stat)
+    if unranked:
+        value -= getattr(user, unranked).get(game_slug, 0)
+    return max(0, value)
+
+
+_UNRANKED_PART: dict[str, str] = {
+    "game_win_counts": "unranked_wins",
+    "game_loss_counts": "unranked_losses",
+    "game_total_payout": "unranked_winnings",
+}
+
+
 def record_win(
-    conf: GuildSettings, user: User, game_slug: str, payout: int, bet: int, *, award_prestige: bool = True
+    conf: GuildSettings, user: User, game_slug: str, payout: int, bet: int, *, ranked: bool = True
 ) -> None:
     """Records a game win: increments lifetime and per-game stats, updates
     personal records, increments win streak, and adds prestige points.
@@ -293,8 +317,11 @@ def record_win(
     winnings stats record the profit (payout - bet): the returned stake isn't
     winnings, and losses are already recorded as the amount staked.
 
-    award_prestige=False records every stat but leaves prestige alone (Texas
-    Hold'em hands with fewer than 3 players, so friends can't trade wins).
+    ranked=False is for a play that shouldn't count toward progress (a Club Poker
+    hand past the daily cap for that pair, a Texas Hold'em hand with fewer than 3
+    players). The money stats are still recorded, but prestige, the win streak and
+    the record stats are left alone, and the win is also noted as unranked so
+    titles and leaderboards can leave it out.
 
     Does NOT call evaluate_rank — caller is responsible for that after this
     function returns.
@@ -302,13 +329,18 @@ def record_win(
     winnings = max(0, payout - bet)
     user.total_wins += 1
     user.total_payout_earned += winnings
-    user.current_win_streak += 1
 
-    user.game_play_counts[game_slug] = user.game_play_counts.get(game_slug, 0) + 1
-    user.game_win_counts[game_slug] = user.game_win_counts.get(game_slug, 0) + 1
-    user.game_total_payout[game_slug] = user.game_total_payout.get(game_slug, 0) + winnings
+    _bump(user.game_play_counts, game_slug)
+    _bump(user.game_win_counts, game_slug)
+    _bump(user.game_total_payout, game_slug, winnings)
     add_wagered(user, game_slug, bet)
 
+    if not ranked:
+        _bump(user.unranked_wins, game_slug)
+        _bump(user.unranked_winnings, game_slug, winnings)
+        return
+
+    user.current_win_streak += 1
     if winnings > user.largest_single_payout:
         user.largest_single_payout = winnings
     if winnings > user.game_highest_single_payout.get(game_slug, 0):
@@ -316,8 +348,7 @@ def record_win(
     if bet > user.game_highest_bet.get(game_slug, 0):
         user.game_highest_bet[game_slug] = bet
 
-    if award_prestige:
-        user.prestige_points += conf.prestige_win_points * PRESTIGE_SCALE.get(game_slug, 1.0)
+    user.prestige_points += conf.prestige_win_points * PRESTIGE_SCALE.get(game_slug, 1.0)
 
 
 def record_loss(
@@ -326,14 +357,14 @@ def record_loss(
     game_slug: str,
     amount_lost: int,
     *,
-    award_prestige: bool = True,
+    ranked: bool = True,
     wagered: int | None = None,
 ) -> None:
     """Records a game loss: increments lifetime and per-game stats, updates
     personal records, resets win streak, subtracts prestige points
     (floored at 0.0) and uses up a pending Multiplier Wheel boost on eligible games.
 
-    award_prestige=False records every stat but leaves prestige alone (see record_win).
+    ranked=False records the money stats only (see record_win).
 
     wagered is what the player staked, when that isn't amount_lost: a Hold'em
     player who got part of their chips back, or a free spin that cost nothing.
@@ -342,10 +373,8 @@ def record_loss(
     function returns.
     """
     user.total_losses += 1
-    user.current_win_streak = 0
-
-    user.game_play_counts[game_slug] = user.game_play_counts.get(game_slug, 0) + 1
-    user.game_loss_counts[game_slug] = user.game_loss_counts.get(game_slug, 0) + 1
+    _bump(user.game_play_counts, game_slug)
+    _bump(user.game_loss_counts, game_slug)
     staked = amount_lost if wagered is None else wagered
     add_wagered(user, game_slug, staked)
     # What actually left the player's balance: never more than they staked
@@ -354,6 +383,15 @@ def record_loss(
     user.total_lost += lost
     user.game_total_lost[game_slug] = user.game_total_lost.get(game_slug, 0) + lost
 
+    # A Multiplier Wheel boost is used up by the next eligible play, win or lose.
+    if game_slug in MULTIPLIER_ELIGIBLE_GAMES:
+        consume_multiplier(user)
+
+    if not ranked:
+        _bump(user.unranked_losses, game_slug)
+        return
+
+    user.current_win_streak = 0
     if amount_lost > user.largest_single_loss:
         user.largest_single_loss = amount_lost
     if amount_lost > user.game_highest_single_loss.get(game_slug, 0):
@@ -361,12 +399,7 @@ def record_loss(
     if amount_lost > user.game_highest_bet.get(game_slug, 0):
         user.game_highest_bet[game_slug] = amount_lost
 
-    if award_prestige:
-        user.prestige_points = max(0.0, user.prestige_points - conf.prestige_loss_points * PRESTIGE_SCALE.get(game_slug, 1.0))
-
-    # A Multiplier Wheel boost is used up by the next eligible play, win or lose.
-    if game_slug in MULTIPLIER_ELIGIBLE_GAMES:
-        consume_multiplier(user)
+    user.prestige_points = max(0.0, user.prestige_points - conf.prestige_loss_points * PRESTIGE_SCALE.get(game_slug, 1.0))
 
 
 # ---------------------------------------------------------------------------
@@ -545,8 +578,10 @@ def evaluate_specialty_titles(user: User) -> list[str]:
     _check("numbers_man", numbers_wins >= _NUMBERS_MAN_MIN_WINS)
 
     # --- Milestone titles ---
-    _check("centurion", user.total_wins >= _CENTURION_MIN_WINS)
-    _check("high_earner", user.total_payout_earned >= _HIGH_EARNER_MIN_PAYOUT)
+    ranked_wins = user.total_wins - sum(user.unranked_wins.values())
+    ranked_earned = user.total_payout_earned - sum(user.unranked_winnings.values())
+    _check("centurion", ranked_wins >= _CENTURION_MIN_WINS)
+    _check("high_earner", ranked_earned >= _HIGH_EARNER_MIN_PAYOUT)
     # iron_streak: awarded when current_win_streak reaches 5 for the first time;
     # permanently earned from that point even if the streak is later broken.
     _check("iron_streak", user.current_win_streak >= _IRON_STREAK_LENGTH)

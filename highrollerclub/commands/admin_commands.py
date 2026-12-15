@@ -27,7 +27,9 @@ from ..common.constants import (
     SCRATCH_REWARD_OPTIONS,
 )
 from ..commands.helper_functions import get_holdem_tiers
-from ..common.models import GuildSettings, HoldemStakeTier, Horse
+from ..common import fair_play as fp
+from ..common.models import GuildSettings, HoldemStakeTier, Horse, PairRecord
+from ..tasks.fair_play import describe_pair
 from ..games import horse_racing as hr
 
 
@@ -159,6 +161,11 @@ class _WizardState:
         self.holdem_min_buyin_bb = conf.holdem_min_buyin_bb
         self.holdem_max_buyin_bb = conf.holdem_max_buyin_bb
 
+        # Fair play
+        self.pvp_daily_ranked_hands = conf.pvp_daily_ranked_hands
+        self.fairplay_enabled = conf.fairplay_enabled
+        self.fairplay_channel_id = conf.fairplay_channel_id
+
         # Wizard bookkeeping (underscore names are not settings).
         self._initial = copy.deepcopy({k: v for k, v in vars(self).items() if not k.startswith("_")})
         self._message: discord.Message | None = None  # the wizard message, for on_timeout
@@ -191,7 +198,7 @@ class _WizardPageBase(discord.ui.View):
         state: _WizardState,
         cog: MixinMeta,
         page_index: int,
-        total_pages: int = 14,
+        total_pages: int = 15,
     ):
         super().__init__(timeout=300)
         self.ctx = ctx
@@ -1956,6 +1963,137 @@ class _Page14Holdem(_WizardPageBase):
         await interaction.response.edit_message(embed=view._build_embed(), view=view)
 
     async def _go_next(self, interaction: discord.Interaction) -> None:
+        view = _Page15FairPlay(self.ctx, self.state, self.cog)
+        await interaction.response.edit_message(embed=view._build_embed(), view=view)
+
+    async def _save_exit(self, interaction: discord.Interaction) -> None:
+        await _save_and_exit(interaction, self.ctx, self.state, self.cog)
+
+
+# ---------------------------------------------------------------------------
+# Page 15 — Fair Play (daily cap and cheat monitoring)
+# ---------------------------------------------------------------------------
+
+_SUSPICIOUS_SHOWN = 10  # pairs listed by `hrcset suspicious` (most evidence first)
+
+
+def _fairplay_summary(enabled: bool, channel_id: int | None, daily_cap: int) -> str:
+    if not enabled:
+        monitor = "Cheat monitoring off"
+    elif channel_id:
+        monitor = f"Cheat monitoring on, alerts in <#{channel_id}>"
+    else:
+        monitor = "Cheat monitoring on, ⚠️ no alert channel (use `hrcset suspicious` to check)"
+    return f"{monitor} · {daily_cap} counted Club Poker hands per pair per day"
+
+
+class _Page15FairPlay(_WizardPageBase):
+    def __init__(self, ctx, state, cog):
+        super().__init__(ctx, state, cog, page_index=15)
+        self._add_buttons()
+
+    def _add_buttons(self) -> None:
+        self.clear_items()
+        s = self.state
+        toggle = discord.ui.Button(
+            label="✅ On" if s.fairplay_enabled else "❌ Off",
+            style=discord.ButtonStyle.green if s.fairplay_enabled else discord.ButtonStyle.grey,
+            row=0,
+        )
+        toggle.callback = self._toggle
+        self.add_item(toggle)
+        cap = discord.ui.Button(label=f"Daily Counted Hands ({s.pvp_daily_ranked_hands})", style=discord.ButtonStyle.blurple, row=0)
+        cap.callback = self._edit_cap
+        self.add_item(cap)
+
+        if s.fairplay_enabled:
+            select = discord.ui.ChannelSelect(
+                placeholder="Choose the alert channel…",
+                channel_types=[discord.ChannelType.text],
+                row=1,
+            )
+            select.callback = self._on_channel
+            self.add_item(select)
+            type_btn = discord.ui.Button(label="⌨️ Type Channel", style=discord.ButtonStyle.blurple, row=2)
+            type_btn.callback = self._type_channel
+            self.add_item(type_btn)
+
+        back = discord.ui.Button(label="← Back", style=discord.ButtonStyle.grey, row=4)
+        back.callback = self._go_back
+        self.add_item(back)
+        nxt = discord.ui.Button(label="Review & Save →", style=discord.ButtonStyle.green, row=4)
+        nxt.callback = self._go_next
+        self.add_item(nxt)
+        save = discord.ui.Button(label="💾 Save & Exit", style=discord.ButtonStyle.grey, row=4)
+        save.callback = self._save_exit
+        self.add_item(save)
+
+    def _build_embed(self) -> discord.Embed:
+        s = self.state
+        e = discord.Embed(title="Fair Play", color=PALETTE_GOLD)
+        e.description = (
+            "Two players can throw hands to each other in Club Poker and Texas Hold'em to farm "
+            "prestige, titles and leaderboard places.\n\n"
+            f"**Daily counted hands** (always on): only the first **{s.pvp_daily_ranked_hands}** Club Poker hands a day "
+            "between the same two players count toward prestige, titles and leaderboards. Later hands still play "
+            "for real money. Texas Hold'em hands count only with 3+ players.\n\n"
+            "**Cheat monitoring** (optional): watches for players folding the better hand, losing on purpose by "
+            "running out the clock, and money flowing one way between two players. When a pair looks staged, "
+            "an alert pings your admin roles (set with `[p]set roles addadminrole`). "
+            "`hrcset suspicious` lists every flagged pair. Flags are for a person to look at, not proof."
+        )
+        e.add_field(
+            name="Enable Cheat Monitoring?",
+            value="✅ On (press the button to turn it off)" if s.fairplay_enabled else "❌ Off (press the button to turn it on)",
+            inline=False,
+        )
+        if s.fairplay_enabled:
+            channel = f"<#{s.fairplay_channel_id}>" if s.fairplay_channel_id else "⚠️ Not set: choose one below"
+            e.add_field(name="Alert Channel", value=channel, inline=True)
+        e.add_field(name="Daily Counted Hands", value=f"{s.pvp_daily_ranked_hands} per pair", inline=True)
+        e.set_footer(text=self._footer())
+        return e
+
+    async def _toggle(self, interaction: discord.Interaction) -> None:
+        self.state.fairplay_enabled = not self.state.fairplay_enabled
+        self._add_buttons()
+        await self._render(interaction)
+
+    async def _on_channel(self, interaction: discord.Interaction) -> None:
+        self.state.fairplay_channel_id = int(interaction.data["values"][0])  # type: ignore[index]
+        self._add_buttons()
+        await self._render(interaction)
+
+    async def _type_channel(self, interaction: discord.Interaction) -> None:
+        modal = _ChannelEntryModal("Alert Channel", multiple=False)
+        await interaction.response.send_modal(modal)
+        if await modal.wait() or modal.channels is None:
+            return
+        self.state.fairplay_channel_id = modal.channels[0].id
+        self._add_buttons()
+        await safe_edit_original_response(interaction, embed=self._build_embed(), view=self)
+
+    async def _edit_cap(self, interaction: discord.Interaction) -> None:
+        low, high = fp.DAILY_CAP_RANGE
+        modal = _SingleInputModal(
+            "Daily Counted Hands", f"Club Poker hands per pair per day ({low}–{high})",
+            default=str(self.state.pvp_daily_ranked_hands),
+        )
+        await interaction.response.send_modal(modal)
+        await modal.wait()
+        raw = (modal.value or "").strip()
+        if raw.isdigit() and low <= int(raw) <= high:
+            self.state.pvp_daily_ranked_hands = int(raw)
+        elif raw:
+            await interaction.followup.send(f"❌ Enter a whole number from {low} to {high}. Nothing was changed.", ephemeral=True)
+        self._add_buttons()
+        await safe_edit_original_response(interaction, embed=self._build_embed(), view=self)
+
+    async def _go_back(self, interaction: discord.Interaction) -> None:
+        view = _Page14Holdem(self.ctx, self.state, self.cog)
+        await interaction.response.edit_message(embed=view._build_embed(), view=view)
+
+    async def _go_next(self, interaction: discord.Interaction) -> None:
         view = _PageConfirmSave(self.ctx, self.state, self.cog)
         await interaction.response.edit_message(embed=view._build_embed(), view=view)
 
@@ -2014,6 +2152,11 @@ class _PageConfirmSave(discord.ui.View):
             value=_holdem_summary(s.holdem_stake_tiers, s.holdem_action_seconds, s.holdem_min_buyin_bb, s.holdem_max_buyin_bb),
             inline=False,
         )
+        e.add_field(
+            name="Fair Play",
+            value=_fairplay_summary(s.fairplay_enabled, s.fairplay_channel_id, s.pvp_daily_ranked_hands),
+            inline=False,
+        )
 
         return e
 
@@ -2037,7 +2180,7 @@ class _PageConfirmSave(discord.ui.View):
 
     @discord.ui.button(label="← Go Back", style=discord.ButtonStyle.grey, row=0)
     async def go_back(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        view = _Page14Holdem(self.ctx, self.state, self.cog)
+        view = _Page15FairPlay(self.ctx, self.state, self.cog)
         await interaction.response.edit_message(embed=view._build_embed(), view=view)
 
 
@@ -2226,6 +2369,11 @@ class Admin(MixinMeta):
         e.add_field(
             name="Texas Hold'em",
             value=_holdem_summary(get_holdem_tiers(conf), conf.holdem_action_seconds, conf.holdem_min_buyin_bb, conf.holdem_max_buyin_bb),
+            inline=False,
+        )
+        e.add_field(
+            name="Fair Play",
+            value=_fairplay_summary(conf.fairplay_enabled, conf.fairplay_channel_id, conf.pvp_daily_ranked_hands),
             inline=False,
         )
 
@@ -2775,6 +2923,113 @@ class Admin(MixinMeta):
             await ctx.send("There's no race running.")
         else:
             await ctx.send(f"✅ Race cancelled. {refunded} bet(s) refunded.")
+
+    # ── Fair play ──────────────────────────────────────────────────
+
+    @hrcset.group(name="monitor", aliases=["fairplay"], invoke_without_command=True)
+    async def hrcset_monitor(self, ctx: commands.Context) -> None:
+        """Cheat monitoring and the daily counted-hands limit for Club Poker and Texas Hold'em."""
+        if ctx.invoked_subcommand is None:
+            conf = self.db.get_conf(ctx.guild)
+            await ctx.send(
+                "**Fair play:** " + _fairplay_summary(conf.fairplay_enabled, conf.fairplay_channel_id, conf.pvp_daily_ranked_hands)
+            )
+            await _send_subcommand_help(ctx, ctx.command)
+
+    @hrcset_monitor.command(name="on")
+    async def monitor_on(self, ctx: commands.Context, channel: discord.TextChannel | None = None) -> None:
+        """Turn cheat monitoring on. Give the channel alerts go to (it pings the bot's admin roles)."""
+        conf = self.db.get_conf(ctx.guild)
+        if channel is not None:
+            conf.fairplay_channel_id = channel.id
+        conf.fairplay_enabled = True
+        self.save()
+        if conf.fairplay_channel_id:
+            await ctx.send(f"✅ Cheat monitoring is on. Alerts go to <#{conf.fairplay_channel_id}>.")
+        else:
+            await ctx.send(
+                f"✅ Cheat monitoring is on, but there's no alert channel yet. Set one with "
+                f"`{ctx.clean_prefix}hrcset monitor channel #channel`. Until then, check `{ctx.clean_prefix}hrcset suspicious`."
+            )
+        if not await self.bot.get_admin_roles(ctx.guild):
+            await ctx.send(
+                f"ℹ️ No admin role is set for the bot, so alerts won't ping anyone. Add one with "
+                f"`{ctx.clean_prefix}set roles addadminrole <role>`."
+            )
+
+    @hrcset_monitor.command(name="off")
+    async def monitor_off(self, ctx: commands.Context) -> None:
+        """Turn cheat monitoring off. Records already kept stay until cleared."""
+        conf = self.db.get_conf(ctx.guild)
+        conf.fairplay_enabled = False
+        self.save()
+        await ctx.send("✅ Cheat monitoring is off. The daily counted-hands limit still applies.")
+
+    @hrcset_monitor.command(name="channel")
+    async def monitor_channel(self, ctx: commands.Context, channel: discord.TextChannel) -> None:
+        """Set the channel cheat-monitoring alerts are posted in."""
+        conf = self.db.get_conf(ctx.guild)
+        conf.fairplay_channel_id = channel.id
+        self.save()
+        note = "" if conf.fairplay_enabled else f" Monitoring is off: turn it on with `{ctx.clean_prefix}hrcset monitor on`."
+        await ctx.send(f"✅ Alerts will go to {channel.mention}.{note}")
+
+    @hrcset_monitor.command(name="dailyhands")
+    async def monitor_dailyhands(self, ctx: commands.Context, hands: int) -> None:
+        """Club Poker hands per day between the same two players that count toward progress."""
+        low, high = fp.DAILY_CAP_RANGE
+        if not low <= hands <= high:
+            await ctx.send(f"❌ Daily counted hands must be from {low} to {high}.")
+            return
+        conf = self.db.get_conf(ctx.guild)
+        conf.pvp_daily_ranked_hands = hands
+        self.save()
+        await ctx.send(f"✅ The first **{hands}** Club Poker hands a day between the same two players now count.")
+
+    @hrcset.group(name="suspicious", invoke_without_command=True)
+    async def hrcset_suspicious(self, ctx: commands.Context) -> None:
+        """List player pairs the cheat monitoring has flagged."""
+        if ctx.invoked_subcommand is not None:
+            return
+        conf = self.db.get_conf(ctx.guild)
+        flagged = fp.flagged_pairs(conf)
+        state = "on" if conf.fairplay_enabled else "**off** (nothing new is being recorded)"
+        if not flagged:
+            await ctx.send(f"No flagged pairs. Cheat monitoring is {state}.")
+            return
+        currency = await self.hr_currency(ctx.guild, conf.payment_mode)
+        e = discord.Embed(
+            title=f"🚩 Flagged pairs ({len(flagged)})",
+            color=PALETTE_GOLD,
+            description=f"Cheat monitoring is {state}. Flags are worth a look, not proof.",
+        )
+        shown = flagged[:_SUSPICIOUS_SHOWN]
+        for i, (key, pair, reasons) in enumerate(shown, 1):
+            e.add_field(
+                name=f"{i}. " + ", ".join(fp.REASON_LABELS[r] for r in reasons).capitalize(),
+                value=describe_pair(ctx.guild, key, pair, reasons, currency)[:1024],
+                inline=False,
+            )
+        footer = f"Clear a pair once dealt with: {ctx.clean_prefix}hrcset suspicious clear @player1 @player2"
+        if len(flagged) > len(shown):
+            footer = f"Showing the {len(shown)} with the most evidence. " + footer
+        e.set_footer(text=footer)
+        await ctx.send(embed=e, allowed_mentions=discord.AllowedMentions.none())
+
+    @hrcset_suspicious.command(name="clear")
+    async def suspicious_clear(self, ctx: commands.Context, player1: discord.Member, player2: discord.Member) -> None:
+        """Delete everything recorded about two players (the daily limit count is kept)."""
+        conf = self.db.get_conf(ctx.guild)
+        pair = conf.pvp_pairs.get(fp.pair_key(player1.id, player2.id))
+        if pair is None or not (pair.hands or pair.alerted):
+            await ctx.send("Nothing is recorded about those two players.")
+            return
+        conf.pvp_pairs[fp.pair_key(player1.id, player2.id)] = PairRecord(day=pair.day, day_ranked=pair.day_ranked)
+        self.save()
+        await ctx.send(
+            f"✅ Cleared the record for {player1.mention} and {player2.mention}. They'll be flagged again only on new evidence.",
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
     # ── Data backups (bot owner) ───────────────────────────────────
 

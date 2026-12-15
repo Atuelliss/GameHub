@@ -7,13 +7,15 @@ from datetime import datetime, timezone
 from discord.ext import tasks
 
 from ..abc import CompositeMetaClass
+from .club_poker_holds import ClubPokerHoldKeeper
+from .fair_play import FairPlayMonitor
 from .holdem_tables import HoldemTableKeeper
 from .horse_races import HorseRaceRunner
 
 log = logging.getLogger("red.highrollerclub.tasks")
 
 
-class TaskLoops(HorseRaceRunner, HoldemTableKeeper, metaclass=CompositeMetaClass):
+class TaskLoops(HorseRaceRunner, HoldemTableKeeper, ClubPokerHoldKeeper, FairPlayMonitor, metaclass=CompositeMetaClass):
     """
     Subclass all task loops in this directory so you can import this single task loop class in your cog's class constructor.
 

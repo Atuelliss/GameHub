@@ -76,6 +76,7 @@ from ..common.constants import (
     RANK_NAMES,
     embed_image,
 )
+from ..common.fair_play import holdem_evidence, record_evidence
 from ..common.interactions import (
     expire_view,
     not_your_session,
@@ -514,9 +515,9 @@ class HoldemTable:
             put_in = result.contributed[uid]
             net = result.net[uid]
             if put_in > 0 and net > 0:
-                record_win(conf, user, "holdem", result.payouts[uid], put_in, award_prestige=counted)
+                record_win(conf, user, "holdem", result.payouts[uid], put_in, ranked=counted)
             elif put_in > 0 and net < 0:
-                record_loss(conf, user, "holdem", -net, award_prestige=counted, wagered=put_in)
+                record_loss(conf, user, "holdem", -net, ranked=counted, wagered=put_in)
             if uid in result.royal_flushes:
                 user.holdem_royal_flushes += 1      # pure luck: counts at any table size
             if counted:
@@ -541,6 +542,12 @@ class HoldemTable:
             if new_rank != user.rank:
                 apply_rank_change(user, new_rank)
             user.earned_titles.extend(evaluate_specialty_titles(user))
+
+        # Fair play evidence (monitoring on): who gave chips to whom, and river folds with the better hand
+        flagged: list[str] = []
+        if conf.fairplay_enabled:
+            evidence = holdem_evidence(result.net, hand.history, {s.user_id: list(s.hole) for s in hand.seats}, result.board)
+            flagged = record_evidence(conf, "holdem", evidence)
 
         # 3. Timeouts: two hands in a row with a timeout sits a player out
         for uid in stacks:
@@ -575,6 +582,7 @@ class HoldemTable:
                 self.notes.append(f"{seat.member.mention} is out of chips and left the table. Press **Join** to buy in again.")
                 await self.leave(seat.member.id)
         self.cog.save()
+        await self.cog.fp_report(self.guild, conf, flagged)
 
         self.hand = None
         self.last_hand_at = datetime.now(timezone.utc)
@@ -750,7 +758,7 @@ class HoldemTable:
                 lines.append("⏳ Waiting for players. Press **Join** to take a seat.")
             else:
                 lines.append("⏳ Waiting for the host to deal.")
-            lines.append(f"Hands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players count toward prestige and Hold'em titles.")
+            lines.append(f"Hands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players count toward prestige, titles and leaderboards.")
             lines.append(f"The table closes <t:{int(self.idle_deadline.timestamp())}:R> if no hand is dealt.")
         e.description = "\n".join(lines)
         if url := embed_image("holdem"):
@@ -1336,7 +1344,7 @@ class HoldemView(discord.ui.View):
             "in a row and you're sat out until you press **Sit Out / I'm Back**.\n"
             f"• Losing hands at showdown get {HOLDEM_MUCK_SECONDS} seconds to show or muck. All-in hands are always shown.\n"
             "• Leaving during a hand folds it; you're cashed out when the hand ends.\n"
-            f"• Only hands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players change prestige and count toward Hold'em titles.\n"
+            f"• Only hands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players change prestige and count toward titles and leaderboards.\n"
             "• No bonuses apply: no Lucky Streak, Bonus Bet Token or Multiplier Wheel. "
             "Every chip in a pot comes from the players.\n"
             f"• A table with no hand dealt for {HOLDEM_IDLE_CLOSE_MINUTES} minutes closes and returns every stack."
@@ -1461,7 +1469,7 @@ class HoldemView(discord.ui.View):
         table = self._cog.hd_table_in(self._member.guild.id, self._channel_id) if self._channel_id else None
         if table is not None:
             desc += "\n\n🃏 There's a table open in this channel: use its **Join** button."
-        desc += f"\n\nHands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players count toward prestige and Hold'em titles."
+        desc += f"\n\nHands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players count toward prestige, titles and leaderboards."
         if mul := get_pending_multiplier(self._user):
             desc += f"\n\n⚡ Bonus snapshot: **{mul}x** multiplier is stored on your account, but Hold'em does not use it."
         if has_bonus_bet_token(self._user):

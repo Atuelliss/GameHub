@@ -219,6 +219,7 @@ class KenoView(discord.ui.View):
 
         # Pick state -- one list per range start (1, 21, 41, 61).
         self._range_picks: dict[int, list[int]] = {1: [], 21: [], 41: [], 61: []}
+        self._drawn = False  # True once the current picks have been drawn
 
         self._add_idle_buttons()
 
@@ -366,6 +367,7 @@ class KenoView(discord.ui.View):
         if not await self._check_access(interaction):
             return
         self._range_picks = {1: [], 21: [], 41: [], 61: []}
+        self._drawn = False
         self.clear_items()
         self._add_pick_buttons()
         await safe_response_edit_message(interaction, embed=self._build_pick_embed(0), view=self)
@@ -375,6 +377,7 @@ class KenoView(discord.ui.View):
         if not await self._check_access(interaction):
             return
         self._range_picks = {1: [], 21: [], 41: [], 61: []}
+        self._drawn = False
         self.clear_items()
         self._add_idle_buttons()
         await safe_response_edit_message(interaction, embed=self._build_idle_embed(), view=self)
@@ -384,6 +387,10 @@ class KenoView(discord.ui.View):
         if not await self._check_access(interaction):
             return
 
+        if self._drawn:
+            # A late second click on Confirm after the draw: don't play the same picks again.
+            await safe_defer(interaction)
+            return
         picks = self._all_picks
         total = len(picks)
 
@@ -474,6 +481,7 @@ class KenoView(discord.ui.View):
 
         self._last_bet = bet
         self._range_picks = {1: [], 21: [], 41: [], 61: []}
+        self._drawn = False
         self.clear_items()
         self._add_pick_buttons()
         await safe_edit_original_response(interaction, embed=self._build_pick_embed(0), view=self)
@@ -655,6 +663,7 @@ class KenoView(discord.ui.View):
         if not await deduct_balance(member, conf, user, bet):
             await send_private(interaction, BET_FAILED_MESSAGE)
             return
+        self._drawn = True  # these picks are used: Confirm does nothing until new ones are made
 
         # 2. Consume Bonus Bet Token before draw (keno is eligible). Done after the
         #    deduct so a failed deduct can't waste it. consume_bonus_bet_token checks

@@ -57,6 +57,7 @@ from ..commands.helper_functions import (
     record_win,
     validate_bet,
 )
+from ..common.fair_play import HandEvidence, record_evidence, take_ranked_slot
 from ..games.poker import CP_HAND_NAMES, Card, Deck, compare_cp_showdown, evaluate_cp_hand
 
 log = logging.getLogger("red.highrollerclub.clubpoker")
@@ -146,12 +147,37 @@ class _ClubPokerSession:
         # Players who ran out of time with no bet open and were Stayed for automatically.
         self.auto_stayed: list[int] = []
         self.refresh_count = 0  # bumped on every full redraw, so callers know panels are fresh
+        # Money taken for this hand is saved under hand_id (tasks/club_poker_holds.py) until it's settled.
+        self.hand_id: str = cog.cp_new_hand_id()
+        self.unranked = False  # past today's counted hands for this pair (common/fair_play.py)
 
         self.challenger.hand = self.deck.deal(5)
         self.challenged.hand = self.deck.deal(5)
 
     def all_players(self) -> list[_ClubPokerPlayerState]:
         return [self.challenger, self.challenged]
+
+    def hold(self, user_id: int, amount: int, channel_id: int | None = None) -> None:
+        """Save money just taken from a player, so a restart refunds it."""
+        self.cog.cp_hold_add(self.conf, self.hand_id, self.conf.payment_mode, channel_id, user_id, amount)
+        self.cog.save()
+
+    def _release(self) -> None:
+        """The hand is being settled or refunded here: drop its hold first, so an unload
+        during the payout can't refund it a second time."""
+        self.cog.cp_hold_clear(self.conf, self.hand_id)
+        self.cog.cp_live_sessions().discard(self)
+
+    def abandon(self) -> None:
+        """Stop the hand without paying anything (the cog is unloading and refunds its hold)."""
+        if self._resolved:
+            return
+        self._resolved = True
+        self.phase = "cancelled"
+        self.stop_turn_timer()
+        if self._muck_task is not None:
+            self._muck_task.cancel()
+            self._muck_task = None
 
     def is_participant(self, user_id: int) -> bool:
         return user_id in {self.challenger.member.id, self.challenged.member.id}
@@ -318,6 +344,11 @@ class _ClubPokerSession:
             )
             lines.append(f"*{_CP_WIN_FLAVOR.get(self.result['winner_rank'], 'The better hand wins.')}*")
 
+        if self.unranked:
+            lines.append(
+                f"-# Unranked: you've played {self.conf.pvp_daily_ranked_hands} counted hands against each other today, "
+                "so this one doesn't change prestige, titles or leaderboards."
+            )
         if self.phase == "muck_choice" and self.loser_visibility is None:
             lines.append("⏳ Waiting for the losing player to show or muck their hand.")
 
@@ -414,6 +445,7 @@ class _ClubPokerSession:
         self.stop_turn_timer()
         self._resolved = True
         self.phase = "cancelled"
+        self._release()
         await credit_balance(self.challenger.member, self.conf, self.challenger.user, self.committed_total_for(self.challenger))
         await credit_balance(self.challenged.member, self.conf, self.challenged.user, self.committed_total_for(self.challenged))
         self.result = {
@@ -468,6 +500,7 @@ class _ClubPokerSession:
         balance = await get_balance(player.member, self.conf, player.user)
         if balance < self.ante or not await deduct_balance(player.member, self.conf, player.user, self.ante):
             return f"You no longer have enough {self.currency} to open betting for **{self.ante:,}**."
+        self.hold(user_id, self.ante)
         player.extra_committed += self.ante
         self.bet_open = True
         self.bettor_id = user_id
@@ -483,6 +516,7 @@ class _ClubPokerSession:
         balance = await get_balance(player.member, self.conf, player.user)
         if balance < self.ante or not await deduct_balance(player.member, self.conf, player.user, self.ante):
             return f"You no longer have enough {self.currency} to call **{self.ante:,}**."
+        self.hold(user_id, self.ante)
         player.extra_committed += self.ante
         await self.resolve_hand()
         return None
@@ -496,6 +530,8 @@ class _ClubPokerSession:
         if self._resolved:
             return
         self.stop_turn_timer()
+        self._release()
+        betting_fold = fold_user_id is not None and self.phase == "betting"  # both final hands are known
 
         challenger_rank = evaluate_cp_hand(self.challenger.hand)
         challenged_rank = evaluate_cp_hand(self.challenged.hand)
@@ -516,8 +552,7 @@ class _ClubPokerSession:
             winner_bet = self.committed_total_for(winner_player)
             short = await credit_balance(winner_player.member, self.conf, winner_player.user, total_payout)
             loser_bet = self.committed_total_for(loser_player)
-            record_win(self.conf, winner_player.user, "clubpoker", total_payout - short, winner_bet)
-            record_loss(self.conf, loser_player.user, "clubpoker", loser_bet)
+            self._record(winner_player, loser_player, total_payout - short, winner_bet, loser_bet)
             net_profit = total_payout - winner_bet
         else:
             comparison = compare_cp_showdown(self.challenger.hand, self.challenged.hand)
@@ -534,8 +569,7 @@ class _ClubPokerSession:
                 winner_bet = self.committed_total_for(winner_player)
                 short = await credit_balance(winner_player.member, self.conf, winner_player.user, total_payout)
                 loser_bet = self.committed_total_for(loser_player)
-                record_win(self.conf, winner_player.user, "clubpoker", total_payout - short, winner_bet)
-                record_loss(self.conf, loser_player.user, "clubpoker", loser_bet)
+                self._record(winner_player, loser_player, total_payout - short, winner_bet, loser_bet)
                 net_profit = total_payout - winner_bet
 
         for player in self.all_players():
@@ -573,6 +607,33 @@ class _ClubPokerSession:
                 self._muck_task.cancel()
             self._muck_task = asyncio.create_task(self._auto_muck())
         await self.refresh()
+
+        if self.conf.fairplay_enabled and winner_player is not None and loser_player is not None:
+            evidence = HandEvidence(
+                winner=winner_player.member.id,
+                loser=loser_player.member.id,
+                amount=self.committed_total_for(loser_player),
+                better_fold=betting_fold and compare_cp_showdown(loser_player.hand, winner_player.hand) > 0,
+                timeout=self.timed_out_user_id == loser_player.member.id,
+            )
+            flagged = record_evidence(self.conf, "clubpoker", [evidence])
+            self.cog.save()
+            await self.cog.fp_report(winner_player.member.guild, self.conf, flagged)
+
+    def _record(
+        self,
+        winner: _ClubPokerPlayerState,
+        loser: _ClubPokerPlayerState,
+        paid: int,
+        winner_bet: int,
+        loser_bet: int,
+    ) -> None:
+        """Stats for a decided hand. Only the first hands of the day between these two count
+        toward progress (prestige, titles, leaderboards); the rest are unranked."""
+        ranked = take_ranked_slot(self.conf, winner.member.id, loser.member.id)
+        self.unranked = not ranked
+        record_win(self.conf, winner.user, "clubpoker", paid, winner_bet, ranked=ranked)
+        record_loss(self.conf, loser.user, "clubpoker", loser_bet, ranked=ranked)
 
     async def _auto_muck(self) -> None:
         try:
@@ -706,7 +767,9 @@ class ClubPokerView(discord.ui.View):
             "except when no bet is open: then you Stay automatically. "
             "If neither player locks their draw in time, the hand is cancelled and both antes are refunded.\n\n"
             "The winning hand is always shown publicly. The losing player gets 15 seconds to show or muck their hand.\n\n"
-            "No bonuses apply: no Lucky Streak, Bonus Bet Token or Multiplier Wheel. Every chip in the pot comes from the two players."
+            "No bonuses apply: no Lucky Streak, Bonus Bet Token or Multiplier Wheel. Every chip in the pot comes from the two players.\n\n"
+            f"Only your first **{self._conf.pvp_daily_ranked_hands}** hands a day against the same opponent count toward prestige, "
+            "titles and leaderboards. After that you still play for real, but the hands are unranked."
         )
         await interaction.response.send_message(embed=e, ephemeral=True)
 
@@ -960,6 +1023,10 @@ class ClubPokerChallengeView(discord.ui.View):
             currency=self._currency,
         )
         session.public_message = interaction.message
+        channel_id = interaction.channel_id
+        session.hold(self._challenger.id, self._ante, channel_id)
+        session.hold(self._challenged.id, self._ante, channel_id)
+        self._cog.cp_live_sessions().add(session)
         session_view = ClubPokerSessionView(session)
         session.public_view = session_view
         session.start_turn_timer()  # the draw clock

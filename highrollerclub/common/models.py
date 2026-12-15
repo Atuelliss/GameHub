@@ -89,6 +89,12 @@ class User(Base):
     game_total_lost: dict[str, int] = Field(default_factory=dict)     # per-game total_lost
     game_highest_single_payout: dict[str, int] = Field(default_factory=dict)
     game_highest_bet: dict[str, int] = Field(default_factory=dict)
+    # Unranked plays: Club Poker hands past the daily per-opponent cap and Texas Hold'em hands with
+    # fewer than 3 players. They stay in the stats above (the money really moved) but are left out of
+    # prestige, win streaks, records, titles and leaderboards, which read the stats minus these.
+    unranked_wins: dict[str, int] = Field(default_factory=dict)      # per game: wins that didn't count
+    unranked_losses: dict[str, int] = Field(default_factory=dict)    # per game: losses that didn't count
+    unranked_winnings: dict[str, int] = Field(default_factory=dict)  # per game: winnings (profit) that didn't count
     game_highest_single_loss: dict[str, int] = Field(default_factory=dict) # Favorite game = max(game_play_counts, key=game_play_counts.get) — computed at render time, never stored.
     # Horse Racing                                                         
     last_race_start: str | None = None  # ISO UTC time the player's last started race ran (starter cooldown)
@@ -109,6 +115,35 @@ class User(Base):
     holdem_bad_beats: int = 0           # Bad Beat: lost a showdown with four of a kind or better
     holdem_tables_hosted: int = 0       # Table Captain: hosted tables that dealt 10+ hands with 3+ players
     races_promoted: int = 0             # races started that had 3+ bettors (Race Promoter)
+
+
+class PairRecord(Base):
+    """Fair play record for two players who meet in Club Poker or Texas Hold'em.
+
+    Keyed in GuildSettings.pvp_pairs by pair_key() (common/fair_play.py). Per-player
+    dicts are keyed by user id. See common/fair_play.py for how it's filled in and judged.
+    """
+    # Club Poker daily cap: hands between these two that counted toward progress today (UTC)
+    day: str = ""
+    day_ranked: int = 0
+    # Evidence (recorded only while cheat monitoring is on)
+    hands: dict[str, int] = Field(default_factory=dict)        # per game: hands decided between them
+    won: dict[int, int] = Field(default_factory=dict)          # chips each player has won from the other
+    better_folds: dict[int, int] = Field(default_factory=dict) # folds by this player while holding the better hand
+    timeouts: dict[int, int] = Field(default_factory=dict)     # Club Poker hands this player lost by running out the clock
+    last_seen: str = ""                                        # ISO UTC time of the last hand recorded
+    alerted: List[str] = Field(default_factory=list)           # reasons already reported to the admins
+
+
+class ClubPokerHold(Base):
+    """Antes and bets taken for a Club Poker hand still being played.
+
+    Written when money is taken and removed once the hand is settled, so a hand
+    cut off by a restart is refunded on the next load.
+    """
+    payment_mode: str                                  # "chips" | "bank": how the money was taken
+    channel_id: int | None = None                      # where the hand was played, for the notice
+    stakes: dict[int, int] = Field(default_factory=dict)  # user id -> amount taken so far
 
 
 class HoldemStakeTier(Base):
@@ -207,6 +242,13 @@ class GuildSettings(Base):
     holdem_min_buyin_bb: int = 20         # HOLDEM_MIN_BUYIN_BB
     holdem_max_buyin_bb: int = 100        # HOLDEM_MAX_BUYIN_BB
     holdem_escrow: dict[int, HoldemEscrow] = Field(default_factory=dict)  # user id -> chips held at a table; refunded on load/unload
+    # Club Poker
+    clubpoker_holds: dict[str, ClubPokerHold] = Field(default_factory=dict)  # hand id -> money taken; refunded on load/unload
+    # Fair play (see common/fair_play.py)
+    pvp_daily_ranked_hands: int = 5              # Club Poker hands per day between the same two players that count toward progress
+    fairplay_enabled: bool = False               # cheat monitoring: record evidence and alert the admins
+    fairplay_channel_id: int | None = None       # where alerts are posted (admin roles are pinged)
+    pvp_pairs: dict[str, PairRecord] = Field(default_factory=dict)  # pair_key -> record
 
     @field_validator("games_enabled", mode="after")
     @classmethod

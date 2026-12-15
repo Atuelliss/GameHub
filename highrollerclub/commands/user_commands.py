@@ -14,6 +14,7 @@ from ..commands.helper_functions import (
     has_lucky_streak,
     channel_allowed,
     is_blacklisted,
+    ranked_stat,
 )
 from ..common.constants import (
     GAME_SLUGS,
@@ -1188,8 +1189,7 @@ class LeaderboardView(_NavViewBase):
         slug = self.slug
         entries: list[tuple[int, int]] = []
         for uid, user in conf.users.items():
-            val_dict: dict = getattr(user, self.sort_key, {})
-            val = val_dict.get(slug, 0)
+            val = ranked_stat(user, self.sort_key, slug)  # unranked plays don't count here
             if val > 0:
                 entries.append((uid, val))
         entries.sort(key=lambda x: x[1], reverse=True)

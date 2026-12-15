@@ -64,10 +64,18 @@ Every game has a How to Play screen in the menu, and admins can turn any game on
 - **Timer:** 60 seconds to act by default. On timeout a player checks if they can, otherwise folds. Timing out in 2 hands in a row sits a player out until they press **Sit Out / I'm Back**.
 - **Showdown:** winning hands are shown. Losing hands get 15 seconds to show or muck. All-in run-outs are always face up.
 - **Rules:**
-  - Only hands with 3 or more players change prestige and count toward the Hold'em titles, so two players can't trade wins to climb ranks.
+  - Only hands with 3 or more players change prestige and count toward titles and leaderboards, so two players can't trade wins to climb ranks.
   - No bonuses apply: no Lucky Streak, Bonus Bet Token or Multiplier Wheel. The house takes nothing.
   - Leaving during a hand folds it; the player is cashed out when it ends. A player who runs out of chips leaves the table and can join again.
   - A table with no hand dealt for 10 minutes closes. Closing a table, or a bot restart, returns every stack (a hand in progress is cancelled).
+
+## Fair play (Club Poker and Texas Hold'em)
+
+Two players could throw hands to each other to farm prestige, titles and leaderboard places. Two things stop that.
+
+- **Daily counted hands (always on):** only the first 5 Club Poker hands a day (UTC) between the same two players count toward prestige, win streaks, records, titles and leaderboards. Later hands still play for real money and still appear in the money stats, but they're unranked. Hold'em uses its 3-player rule instead. Admins can change the 5 (0–50).
+- **Cheat monitoring (optional, off by default):** for every pair of players who decide a hand between them, the cog keeps how many chips each has won from the other, how often one folded while holding the better hand (Club Poker after the draw; Hold'em on the river), and how often one lost a Club Poker hand by running out the clock. A pair is flagged at 3 better-hand folds, 3 timeout losses, or 85% of the chips going one way over 15+ hands. Each new reason is posted once to the alert channel, pinging the bot's admin roles (`[p]set roles addadminrole`). Flags are for an admin to look at, never automatic punishment.
+- **Club Poker restarts:** antes and bets are saved while a hand is played, so a restart or reload mid-hand refunds them.
 - **Titles:** Grinder, Bluff Master, River Rat, Shove Survivor, Monster Pot, Royal Treatment, Bad Beat and Table Captain.
 
 ## Game balance
@@ -129,6 +137,11 @@ Require Manage Server, Red admin, or bot owner. The group alias is `hrcset`.
 | `[p]hrcset race addhorse <name>` / `renamehorse <id> <name>` / `removehorse <id>` | Manage up to 10 custom horses. |
 | `[p]hrcset race resetstats [all\|horse]` | Reset horse stats and records to 0 (asks to confirm). |
 | `[p]hrcset race cancel` | Cancel the current race and refund every bet. |
+| `[p]hrcset monitor on [channel]` / `off` | Turn cheat monitoring on (optionally setting the alert channel) or off. |
+| `[p]hrcset monitor channel <channel>` | Set the channel alerts are posted in (they ping the bot's admin roles). |
+| `[p]hrcset monitor dailyhands <0-50>` | Club Poker hands per day between the same two players that count toward progress (default 5). |
+| `[p]hrcset suspicious` | List flagged pairs with their evidence, most evidence first. |
+| `[p]hrcset suspicious clear <player1> <player2>` | Clear what's recorded about two players once dealt with. |
 | `[p]hrcset reset` | Reset all settings to defaults (asks to confirm). |
 | `[p]hrcset wipeplayers` | Delete all player data for this server (asks to confirm). |
 | `[p]hrcset backup …` | Back up and restore game data (bot owner only). See below. |

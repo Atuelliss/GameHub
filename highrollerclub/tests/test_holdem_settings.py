@@ -12,6 +12,7 @@ from highrollerclub.commands.helper_functions import (
     holdem_buyin_range,
     holdem_tier_unlocked,
     record_loss,
+    ranked_stat,
     record_win,
 )
 from highrollerclub.common.constants import CARD_MATH_GAMES, GAME_SLUGS, HOLDEM_DEFAULT_STAKE_TIERS
@@ -69,17 +70,27 @@ def test_buyin_range():
     assert holdem_buyin_range(conf, 200) == (1000, 1000)
 
 
-def test_award_prestige_switch():
+def test_unranked_plays():
     conf = GuildSettings()
     user = conf.get_user(1)
     user.prestige_points = 10.0
-    record_win(conf, user, "holdem", 600, 200, award_prestige=False)
-    record_loss(conf, user, "holdem", 200, award_prestige=False)
+    record_win(conf, user, "holdem", 600, 200, ranked=False)
+    record_loss(conf, user, "holdem", 200, ranked=False)
+    # The money stats are real...
     assert user.prestige_points == 10.0
     assert user.game_win_counts["holdem"] == 1 and user.game_loss_counts["holdem"] == 1
     assert user.total_wins == 1 and user.total_payout_earned == 400
+    assert user.game_total_wagered["holdem"] == 400
+    # ...but nothing that counts toward progress moved
+    assert user.current_win_streak == 0 and user.largest_single_payout == 0
+    assert ranked_stat(user, "game_win_counts", "holdem") == 0
+    assert ranked_stat(user, "game_total_payout", "holdem") == 0
+    assert ranked_stat(user, "game_loss_counts", "holdem") == 0
     record_win(conf, user, "holdem", 600, 200)
     assert user.prestige_points == 10.0 + conf.prestige_win_points
+    assert user.current_win_streak == 1
+    assert ranked_stat(user, "game_win_counts", "holdem") == 1
+    assert ranked_stat(user, "game_total_payout", "holdem") == 400
 
 
 def test_existing_servers_start_with_holdem_off():

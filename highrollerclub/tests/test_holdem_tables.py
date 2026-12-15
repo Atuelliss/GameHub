@@ -36,6 +36,9 @@ class FakeCog:
     def save(self):
         pass
 
+    async def fp_report(self, guild, conf, keys):
+        self.reported = list(keys)
+
     async def _hr_credit(self, guild, conf, mode, user_id, amount, label="Horse Racing"):
         if user_id in self.fail_pay:
             return False
