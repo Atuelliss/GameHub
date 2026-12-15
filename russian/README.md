@@ -104,3 +104,7 @@ The leaderboard buttons will remain active for 3 minutes after the command is us
 ## Channel Restrictions
 
 By default, Russian Roulette can be played in any channel. Admins can restrict it to specific channels using the `[p]rrset channels [#channel]` command. If any channels are added to the allowed list, the game can ONLY be played in those channels.
+
+## Data
+
+Russian Roulette stores each player's wins, deaths, games played, amounts won and lost, and token balance, per server. It doesn't store messages. Red's data deletion commands remove a player's data.

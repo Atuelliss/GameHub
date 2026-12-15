@@ -248,6 +248,8 @@ class GuildSettings(Base):
     pvp_daily_ranked_hands: int = 5              # Club Poker hands per day between the same two players that count toward progress
     fairplay_enabled: bool = False               # cheat monitoring: record evidence and alert the admins
     fairplay_channel_id: int | None = None       # where alerts are posted (admin roles are pinged)
+    # Casino admin roles: members with one can use hrcset and bypass the channel lock, and alerts ping them
+    admin_roles: list[int] = Field(default_factory=list)
     pvp_pairs: dict[str, PairRecord] = Field(default_factory=dict)  # pair_key -> record
 
     @field_validator("games_enabled", mode="after")

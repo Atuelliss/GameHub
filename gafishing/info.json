@@ -1,16 +1,16 @@
 {
   "author": ["Jayar/Vainne"],
-  "description": "Greenacres Fishing Simulator Cog",
+  "description": "Greenacres Fishing: a fishing simulator for Red-DiscordBot. Fish ponds, lakes, rivers and the ocean through real seasons, weather and times of day, collect gear and bait, sell your catch for FishPoints and chase personal records.",
   "disabled": false,
-  "end_user_data_statement": "",
+  "end_user_data_statement": "This cog stores per-server game data for players: their fish, rods, bait and clothing, FishPoints, personal records and game statistics, keyed by Discord user ID. It does not store message content. Users can have this data removed with Red's data deletion commands.",
   "hidden": false,
-  "install_msg": "Thank you for installing!",
+  "install_msg": "Thanks for installing Greenacres Fishing! An admin should run `[p]fishsetup` to set the timezone and hemisphere and start the game, then players can cast with `[p]fish`.",
   "min_bot_version": "3.5.3",
   "min_python_version": [3, 10, 0],
   "permissions": ["administrator"],
   "required_cogs": {},
   "requirements": ["pydantic", "tzdata"],
-  "short": "",
+  "short": "Fishing simulator with seasons, weather and 20+ fish species.",
   "tags": [],
   "type": "COG"
 }

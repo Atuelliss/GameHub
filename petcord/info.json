@@ -2,7 +2,7 @@
   "author": ["Jayar/Vainne"],
   "description": "A virtual pet game for Discord. Adopt, care for, and nurture randomized animals through their lifecycle.",
   "disabled": false,
-  "end_user_data_statement": "This cog stores user pet data, interaction history, achievements, and statistics.",
+  "end_user_data_statement": "This cog stores per-server game data for players: their pets, interaction history, achievements, Petcoin balances and statistics, keyed by Discord user ID. It does not store message content. Users can have this data removed with Red's data deletion commands.",
   "hidden": false,
   "install_msg": "Thank you for installing Petcord! Run [p]pcset enable to enable the game, then [p]petcord to start playing.",
   "min_bot_version": "3.5.3",

@@ -2,7 +2,7 @@
   "author": [
     "Jayar/Vainne"
   ],
-  "description": "A Vegas-style casino with 14 button-driven games (Blackjack, Roulette, Slots, Poker, multiplayer Horse Racing and more), ranks, prestige, specialty titles, Scratch Cards and bonus wheels. Plays with house chips or your server's bank.",
+  "description": "A Vegas-style casino with 15 button-driven games (Blackjack, Roulette, Slots, Poker, Texas Hold'em, multiplayer Horse Racing and more), ranks, prestige, specialty titles, Scratch Cards and bonus wheels. Plays with house chips or your server's bank.",
   "disabled": false,
   "end_user_data_statement": "This cog stores per-server game data for players: chip balance, rank, prestige, titles, game statistics and bonus timers, keyed by Discord user ID. It does not store message content. Users can have this data removed with Red's data deletion commands.",
   "hidden": false,

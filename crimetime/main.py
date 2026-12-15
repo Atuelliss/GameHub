@@ -1,4 +1,6 @@
 import asyncio
+import json
+from io import BytesIO
 import datetime
 import logging
 import discord
@@ -179,11 +181,39 @@ class CrimeTime(DatabaseCommands, AdminCommands, commands.Cog):
         txt = "Version: {}\nAuthor: {}".format(self.__version__, self.__author__)
         return f"{helpcmd}\n\n{txt}"
 
-    async def red_delete_data_for_user(self, *args, **kwargs):
-        return
+    async def red_delete_data_for_user(self, *, requester: str, user_id: int) -> None:
+        """Remove the user's player record, gang membership and mentions in target lists."""
+        removed = False
+        for conf in self.db.configs.values():
+            if conf.users.pop(user_id, None) is not None:
+                removed = True
+            for user in conf.users.values():
+                if user_id in user.recent_targets:
+                    user.recent_targets = [t for t in user.recent_targets if t != user_id]
+                    removed = True
+            for gang_id, gang in list(conf.gangs.items()):
+                if user_id in gang.members:
+                    gang.members.remove(user_id)
+                    removed = True
+                elif gang.leader_id == user_id:
+                    removed = True
+                    if gang.members:
+                        gang.leader_id = gang.members.pop(0)  # the longest-standing member takes over
+                    else:
+                        conf.delete_gang(gang_id)
+        if removed:
+            self.save()
 
-    async def red_get_data_for_user(self, *args, **kwargs):
-        return
+    async def red_get_data_for_user(self, *, user_id: int) -> dict:
+        """Return the user's player records as a JSON file, one entry per server."""
+        records = {
+            str(gid): conf.users[user_id].model_dump(mode="json")
+            for gid, conf in self.db.configs.items()
+            if user_id in conf.users
+        }
+        if not records:
+            return {}
+        return {"crimetime.json": BytesIO(json.dumps(records, indent=2).encode("utf-8"))}
 
     async def cog_load(self) -> None:
         asyncio.create_task(self.initialize())

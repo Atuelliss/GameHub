@@ -655,12 +655,8 @@ def is_allowed_channel(conf: GuildSettings, channel_id: int) -> bool:
     return not conf.allowed_channels or channel_id in conf.allowed_channels
 
 
-async def can_bypass_channel_lock(bot: Any, member: Any) -> bool:
-    """Staff can use the club in any channel.
-
-    The same people as admin_or_permissions(manage_guild=True): the server owner, anyone
-    with Manage Server, Red's admin role, or the bot owner.
-    """
+async def is_server_staff(bot: Any, member: Any) -> bool:
+    """The server owner, anyone with Manage Server, Red's admin roles, or the bot owner."""
     if not isinstance(member, discord.Member):
         return False
     if member.guild.owner_id == member.id or member.guild_permissions.manage_guild:
@@ -668,11 +664,28 @@ async def can_bypass_channel_lock(bot: Any, member: Any) -> bool:
     return await bot.is_owner(member) or await bot.is_admin(member)
 
 
+def has_casino_admin_role(conf: GuildSettings, member: Any) -> bool:
+    """True if the member holds one of the casino's own admin roles (hrcset roles)."""
+    if not isinstance(member, discord.Member) or not conf.admin_roles:
+        return False
+    return any(role.id in conf.admin_roles for role in member.roles)
+
+
+async def is_casino_admin(bot: Any, conf: GuildSettings, member: Any) -> bool:
+    """Server staff, or anyone with one of the casino's own admin roles."""
+    return has_casino_admin_role(conf, member) or await is_server_staff(bot, member)
+
+
+async def can_bypass_channel_lock(bot: Any, conf: GuildSettings, member: Any) -> bool:
+    """Casino admins can use the club in any channel."""
+    return await is_casino_admin(bot, conf, member)
+
+
 async def channel_allowed(bot: Any, conf: GuildSettings, member: Any, channel_id: int) -> bool:
-    """True if the club can be used in this channel by this member (staff bypass the channel lock)."""
+    """True if the club can be used in this channel by this member (casino admins bypass the channel lock)."""
     if is_allowed_channel(conf, channel_id):
         return True
-    return await can_bypass_channel_lock(bot, member)
+    return await can_bypass_channel_lock(bot, conf, member)
 
 
 def is_blacklisted(conf: GuildSettings, user_id: int) -> bool:

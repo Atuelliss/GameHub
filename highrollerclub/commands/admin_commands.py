@@ -26,7 +26,7 @@ from ..common.constants import (
     RANK_NAMES,
     SCRATCH_REWARD_OPTIONS,
 )
-from ..commands.helper_functions import get_holdem_tiers
+from ..commands.helper_functions import get_holdem_tiers, is_casino_admin, is_server_staff
 from ..common import fair_play as fp
 from ..common.models import GuildSettings, HoldemStakeTier, Horse, PairRecord
 from ..tasks.fair_play import describe_pair
@@ -2039,7 +2039,7 @@ class _Page15FairPlay(_WizardPageBase):
             "for real money. Texas Hold'em hands count only with 3+ players.\n\n"
             "**Cheat monitoring** (optional): watches for players folding the better hand, losing on purpose by "
             "running out the clock, and money flowing one way between two players. When a pair looks staged, "
-            "an alert pings your admin roles (set with `[p]set roles addadminrole`). "
+            "an alert pings your casino admin roles (set with `hrcset roles add`). "
             "`hrcset suspicious` lists every flagged pair. Flags are for a person to look at, not proof."
         )
         e.add_field(
@@ -2290,6 +2290,18 @@ async def _send_subcommand_help(ctx: commands.Context, command: commands.Group) 
 # Admin command class
 # ---------------------------------------------------------------------------
 
+async def _casino_admin_check(ctx: commands.Context) -> bool:
+    """hrcset is open to server staff and to anyone with one of the casino's admin roles."""
+    if ctx.guild is None:
+        return False
+    return await is_casino_admin(ctx.bot, ctx.cog.db.get_conf(ctx.guild), ctx.author)
+
+
+async def _server_staff_check(ctx: commands.Context) -> bool:
+    """Only server staff (not casino admin roles) can change who the casino admins are."""
+    return await is_server_staff(ctx.bot, ctx.author)
+
+
 class Admin(MixinMeta):
     """Admin configuration commands for HighRollerClub."""
 
@@ -2299,7 +2311,7 @@ class Admin(MixinMeta):
 
     @commands.group(name="highrollerclubset", aliases=["hrcset"], invoke_without_command=True)
     @commands.guild_only()
-    @commands.admin_or_permissions(manage_guild=True)
+    @commands.check(_casino_admin_check)
     async def hrcset(self, ctx: commands.Context) -> None:
         """Configure the HighRollerClub casino.
 
@@ -2938,7 +2950,7 @@ class Admin(MixinMeta):
 
     @hrcset_monitor.command(name="on")
     async def monitor_on(self, ctx: commands.Context, channel: discord.TextChannel | None = None) -> None:
-        """Turn cheat monitoring on. Give the channel alerts go to (it pings the bot's admin roles)."""
+        """Turn cheat monitoring on. Give the channel alerts go to (it pings the casino admin roles)."""
         conf = self.db.get_conf(ctx.guild)
         if channel is not None:
             conf.fairplay_channel_id = channel.id
@@ -2951,10 +2963,10 @@ class Admin(MixinMeta):
                 f"✅ Cheat monitoring is on, but there's no alert channel yet. Set one with "
                 f"`{ctx.clean_prefix}hrcset monitor channel #channel`. Until then, check `{ctx.clean_prefix}hrcset suspicious`."
             )
-        if not await self.bot.get_admin_roles(ctx.guild):
+        if not conf.admin_roles and not await self.bot.get_admin_roles(ctx.guild):
             await ctx.send(
-                f"ℹ️ No admin role is set for the bot, so alerts won't ping anyone. Add one with "
-                f"`{ctx.clean_prefix}set roles addadminrole <role>`."
+                f"ℹ️ No casino admin role is set, so alerts won't ping anyone. Add one with "
+                f"`{ctx.clean_prefix}hrcset roles add <role>`."
             )
 
     @hrcset_monitor.command(name="off")
@@ -2985,6 +2997,49 @@ class Admin(MixinMeta):
         conf.pvp_daily_ranked_hands = hands
         self.save()
         await ctx.send(f"✅ The first **{hands}** Club Poker hands a day between the same two players now count.")
+
+    @hrcset.group(name="roles", aliases=["adminroles"], invoke_without_command=True)
+    async def hrcset_roles(self, ctx: commands.Context) -> None:
+        """Casino admin roles: members with one can use hrcset, and cheat-monitoring alerts ping them."""
+        if ctx.invoked_subcommand is None:
+            conf = self.db.get_conf(ctx.guild)
+            roles = [r for r in (ctx.guild.get_role(rid) for rid in conf.admin_roles) if r is not None]
+            if roles:
+                text = "**Casino admin roles:** " + ", ".join(r.mention for r in roles)
+            else:
+                text = (
+                    "**Casino admin roles:** none. Only server staff (the owner, Manage Server, "
+                    "and the bot's admin roles) can use hrcset."
+                )
+            await ctx.send(text, allowed_mentions=discord.AllowedMentions.none())
+            await _send_subcommand_help(ctx, ctx.command)
+
+    @hrcset_roles.command(name="add")
+    @commands.check(_server_staff_check)
+    async def roles_add(self, ctx: commands.Context, *, role: discord.Role) -> None:
+        """Give a role control of the casino: hrcset access, channel-lock bypass and alert pings."""
+        conf = self.db.get_conf(ctx.guild)
+        if role.id in conf.admin_roles:
+            await ctx.send(f"ℹ️ **{role.name}** is already a casino admin role.")
+            return
+        if role.is_default():
+            await ctx.send("❌ @everyone can't be a casino admin role.")
+            return
+        conf.admin_roles.append(role.id)
+        self.save()
+        await ctx.send(f"✅ **{role.name}** is now a casino admin role.")
+
+    @hrcset_roles.command(name="remove", aliases=["del", "delete"])
+    @commands.check(_server_staff_check)
+    async def roles_remove(self, ctx: commands.Context, *, role: discord.Role) -> None:
+        """Take a role off the casino admin roles."""
+        conf = self.db.get_conf(ctx.guild)
+        if role.id not in conf.admin_roles:
+            await ctx.send(f"ℹ️ **{role.name}** isn't a casino admin role.")
+            return
+        conf.admin_roles.remove(role.id)
+        self.save()
+        await ctx.send(f"✅ **{role.name}** is no longer a casino admin role.")
 
     @hrcset.group(name="suspicious", invoke_without_command=True)
     async def hrcset_suspicious(self, ctx: commands.Context) -> None:

@@ -2,7 +2,7 @@
   "author": ["Jayar"],
   "description": "An Ark/Pokemon-inspired collector game. Catch, trade, sell, dinos for DinoCoins and Explorer Log notes.",
   "disabled": false,
-  "end_user_data_statement": "",
+  "end_user_data_statement": "This cog stores per-server game data for players: their dino inventory, buddy dino, DinoCoins, Explorer Log, achievements and game statistics, keyed by Discord user ID. It does not store message content. Users can have this data removed with Red's data deletion commands.",
   "hidden": false,
   "install_msg": "Thank you for installing! Run [p]dcsetup to get started.",
   "min_bot_version": "3.5.3",

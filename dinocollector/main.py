@@ -1,4 +1,6 @@
 import asyncio
+import json
+from io import BytesIO
 import logging
 import discord
 import time
@@ -63,8 +65,28 @@ class DinoCollector(
         txt = "Version: {}\nAuthor: {}".format(self.__version__, self.__author__)
         return f"{helpcmd}\n\n{txt}"
 
-    async def red_delete_data_for_user(self, *args, **kwargs):
-        return
+    async def red_delete_data_for_user(self, *, requester: str, user_id: int) -> None:
+        """Remove the user's player record from every server."""
+        removed = False
+        for conf in self.db.configs.values():
+            if conf.users.pop(user_id, None) is not None:
+                removed = True
+            if user_id in getattr(conf, "blacklisted_users", []) and requester != "user":
+                conf.blacklisted_users.remove(user_id)  # a moderation record: kept if the user asked themselves
+                removed = True
+        if removed:
+            self.save()
+
+    async def red_get_data_for_user(self, *, user_id: int) -> dict:
+        """Return the user's player records as a JSON file, one entry per server."""
+        records = {
+            str(gid): conf.users[user_id].model_dump(mode="json")
+            for gid, conf in self.db.configs.items()
+            if user_id in conf.users
+        }
+        if not records:
+            return {}
+        return {"dinocollector.json": BytesIO(json.dumps(records, indent=2).encode("utf-8"))}
 
     async def check_achievement(self, user_conf, achievement_id: str, messageable):
         """Check and award achievement if not already unlocked."""
@@ -378,9 +400,6 @@ class DinoCollector(
                 color=discord.Color.gold()
             )
             await ctx.send(embed=embed)
-
-    async def red_get_data_for_user(self, *args, **kwargs):
-        return
 
     async def cog_load(self) -> None:
         asyncio.create_task(self.initialize())

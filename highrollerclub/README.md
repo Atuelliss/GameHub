@@ -74,7 +74,7 @@ Every game has a How to Play screen in the menu, and admins can turn any game on
 Two players could throw hands to each other to farm prestige, titles and leaderboard places. Two things stop that.
 
 - **Daily counted hands (always on):** only the first 5 Club Poker hands a day (UTC) between the same two players count toward prestige, win streaks, records, titles and leaderboards. Later hands still play for real money and still appear in the money stats, but they're unranked. Hold'em uses its 3-player rule instead. Admins can change the 5 (0–50).
-- **Cheat monitoring (optional, off by default):** for every pair of players who decide a hand between them, the cog keeps how many chips each has won from the other, how often one folded while holding the better hand (Club Poker after the draw; Hold'em on the river), and how often one lost a Club Poker hand by running out the clock. A pair is flagged at 3 better-hand folds, 3 timeout losses, or 85% of the chips going one way over 15+ hands. Each new reason is posted once to the alert channel, pinging the bot's admin roles (`[p]set roles addadminrole`). Flags are for an admin to look at, never automatic punishment.
+- **Cheat monitoring (optional, off by default):** for every pair of players who decide a hand between them, the cog keeps how many chips each has won from the other, how often one folded while holding the better hand (Club Poker after the draw; Hold'em on the river), and how often one lost a Club Poker hand by running out the clock. A pair is flagged at 3 better-hand folds, 3 timeout losses, or 85% of the chips going one way over 15+ hands. Each new reason is posted once to the alert channel, pinging the casino admin roles (`[p]hrcset roles add`), or Red's admin roles if none are set. Flags are for an admin to look at, never automatic punishment.
 - **Club Poker restarts:** antes and bets are saved while a hand is played, so a restart or reload mid-hand refunds them.
 - **Titles:** Grinder, Bluff Master, River Rat, Shove Survivor, Monster Pot, Royal Treatment, Bad Beat and Table Captain.
 
@@ -108,7 +108,7 @@ Bonuses (Lucky Streak, Bonus Bet Token, Multiplier Wheel) are paid on winnings, 
 | `[p]highrollerclub` | Enter the club. Alias: `hrc`. Everything else is buttons. |
 
 ### Admin commands
-Require Manage Server, Red admin, or bot owner. The group alias is `hrcset`.
+Require Manage Server, Red admin, bot owner, or a casino admin role (`[p]hrcset roles`). The group alias is `hrcset`.
 
 | Command | Description |
 |---|---|
@@ -129,7 +129,7 @@ Require Manage Server, Red admin, or bot owner. The group alias is `hrcset`.
 | `[p]hrcset set scratch <enable\|disable>` / `scratchcooldown <hours>` | Scratch Cards on/off and their cooldown. |
 | `[p]hrcset set mysteryspin <enable\|disable>` / `timezone <tz>` | Mystery Wheel on/off and its reset timezone. |
 | `[p]hrcset set wheelcost <amount>` | Cost of a Multiplier Wheel spin. |
-| `[p]hrcset set channel add <channel> \| clear` | Restrict the club to certain channels. Staff (the server owner, Manage Server, Red's admin role, or the bot owner) can still use it in any channel. |
+| `[p]hrcset set channel add <channel> \| clear` | Restrict the club to certain channels. Staff (the server owner, Manage Server, Red's admin role, the bot owner, or a casino admin role) can still use it in any channel. |
 | `[p]hrcset set blacklist add <member> \| remove <member> \| list` | Block players from the club. |
 | `[p]hrcset race channel [channel]` | Set the race channel (leave it out to clear it). Horse Racing stays closed until one is set. |
 | `[p]hrcset race cut <0-25>` / `countdown <2-10>` / `cooldown <minutes>` / `houseline <50-95>` | House cut on the pools, betting countdown, starter cooldown, and solo-race return. |
@@ -138,8 +138,10 @@ Require Manage Server, Red admin, or bot owner. The group alias is `hrcset`.
 | `[p]hrcset race resetstats [all\|horse]` | Reset horse stats and records to 0 (asks to confirm). |
 | `[p]hrcset race cancel` | Cancel the current race and refund every bet. |
 | `[p]hrcset monitor on [channel]` / `off` | Turn cheat monitoring on (optionally setting the alert channel) or off. |
-| `[p]hrcset monitor channel <channel>` | Set the channel alerts are posted in (they ping the bot's admin roles). |
+| `[p]hrcset monitor channel <channel>` | Set the channel alerts are posted in (they ping the casino admin roles). |
 | `[p]hrcset monitor dailyhands <0-50>` | Club Poker hands per day between the same two players that count toward progress (default 5). |
+| `[p]hrcset roles` | List the casino admin roles. Members with one can use every `hrcset` command and play in any channel, and cheat-monitoring alerts ping them. |
+| `[p]hrcset roles add <role>` / `remove <role>` | Add or remove a casino admin role. Separate from Red's admin roles. Only server staff (owner, Manage Server, Red admins) can change these. |
 | `[p]hrcset suspicious` | List flagged pairs with their evidence, most evidence first. |
 | `[p]hrcset suspicious clear <player1> <player2>` | Clear what's recorded about two players once dealt with. |
 | `[p]hrcset reset` | Reset all settings to defaults (asks to confirm). |

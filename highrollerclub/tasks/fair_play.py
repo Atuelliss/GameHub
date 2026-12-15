@@ -2,7 +2,7 @@
 
 The rules and the evidence live in common/fair_play.py. This mixin only turns a
 flagged pair into a message in GuildSettings.fairplay_channel_id that pings the
-server's Red admin roles (`[p]set roles addadminrole`).
+server's casino admin roles (`[p]hrcset roles add`), or Red's admin roles if none are set.
 """
 
 from __future__ import annotations
@@ -65,10 +65,12 @@ class FairPlayMonitor(metaclass=CompositeMetaClass):
         if not isinstance(channel, discord.TextChannel):
             log.warning("Fair play: no alert channel in guild %s; %s pair(s) not reported", guild.id, len(keys))
             return
-        try:
-            roles = await self.bot.get_admin_roles(guild)
-        except Exception:
-            roles = []
+        roles = [r for r in (guild.get_role(rid) for rid in conf.admin_roles) if r is not None]
+        if not roles:
+            try:
+                roles = list(await self.bot.get_admin_roles(guild))
+            except Exception:
+                roles = []
         currency = await self.hr_currency(guild, conf.payment_mode)
         for key in keys:
             pair = conf.pvp_pairs.get(key)
