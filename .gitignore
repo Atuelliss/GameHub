@@ -2,4 +2,6 @@
 __pycache__/
 .pytest_cache/
 zipped backups/
+copilot-instructions.md/
+Gamehub-analysis.md/
 *.pyc
