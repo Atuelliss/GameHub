@@ -514,9 +514,9 @@ class _ClubPokerSession:
             outcome = "fold"
             total_payout = self.total_pot()
             winner_bet = self.committed_total_for(winner_player)
-            await credit_balance(winner_player.member, self.conf, winner_player.user, total_payout)
+            short = await credit_balance(winner_player.member, self.conf, winner_player.user, total_payout)
             loser_bet = self.committed_total_for(loser_player)
-            record_win(self.conf, winner_player.user, "clubpoker", total_payout, winner_bet)
+            record_win(self.conf, winner_player.user, "clubpoker", total_payout - short, winner_bet)
             record_loss(self.conf, loser_player.user, "clubpoker", loser_bet)
             net_profit = total_payout - winner_bet
         else:
@@ -532,9 +532,9 @@ class _ClubPokerSession:
                 outcome = "showdown"
                 total_payout = self.total_pot()
                 winner_bet = self.committed_total_for(winner_player)
-                await credit_balance(winner_player.member, self.conf, winner_player.user, total_payout)
+                short = await credit_balance(winner_player.member, self.conf, winner_player.user, total_payout)
                 loser_bet = self.committed_total_for(loser_player)
-                record_win(self.conf, winner_player.user, "clubpoker", total_payout, winner_bet)
+                record_win(self.conf, winner_player.user, "clubpoker", total_payout - short, winner_bet)
                 record_loss(self.conf, loser_player.user, "clubpoker", loser_bet)
                 net_profit = total_payout - winner_bet
 

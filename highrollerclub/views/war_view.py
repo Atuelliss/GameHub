@@ -565,8 +565,8 @@ class WarView(discord.ui.View):
             if token_active:
                 total_payout += bonus_token_bonus(raw_payout, bet)
 
-            await credit_balance(member, conf, user, total_payout, interaction=interaction)
-            record_win(conf, user, "war", total_payout, bet)
+            short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
+            record_win(conf, user, "war", total_payout - short, bet)
             outcome = "win"
 
         elif initial_result == "loss":
@@ -619,8 +619,8 @@ class WarView(discord.ui.View):
                     if token_active:
                         total_payout += bonus_token_bonus(raw_payout, total_wagered)
 
-                    await credit_balance(member, conf, user, total_payout, interaction=interaction)
-                    record_win(conf, user, "war", total_payout, total_wagered)
+                    short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
+                    record_win(conf, user, "war", total_payout - short, total_wagered)
                     outcome = "war_win"
 
                 else:

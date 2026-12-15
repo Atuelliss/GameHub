@@ -482,8 +482,8 @@ class SlotsView(discord.ui.View):
             if token_active:
                 total_payout += bonus_token_bonus(raw_payout, bet)
 
-            await credit_balance(member, conf, user, total_payout, interaction=interaction)
-            record_win(conf, user, "slots", total_payout, 0 if using_free_spin else bet)
+            short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
+            record_win(conf, user, "slots", total_payout - short, 0 if using_free_spin else bet)
 
         else:
             total_payout = 0

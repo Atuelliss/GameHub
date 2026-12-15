@@ -747,14 +747,14 @@ class BlackjackView(discord.ui.View):
         if outcome == "blackjack":
             raw_payout = blackjack_payout(bet)
             total_credit = self._apply_bonuses(raw_payout, effective_bet, user)
-            await credit_balance(member, conf, user, total_credit, interaction=interaction)
-            record_win(conf, user, "blackjack", total_credit, bet)
+            short = await credit_balance(member, conf, user, total_credit, interaction=interaction)
+            record_win(conf, user, "blackjack", total_credit - short, bet)
 
         elif outcome in ("win", "double_win"):
             raw_payout = win_payout(effective_bet) if outcome == "win" else double_down_payout(bet)
             total_credit = self._apply_bonuses(raw_payout, effective_bet, user)
-            await credit_balance(member, conf, user, total_credit, interaction=interaction)
-            record_win(conf, user, "blackjack", total_credit, effective_bet)
+            short = await credit_balance(member, conf, user, total_credit, interaction=interaction)
+            record_win(conf, user, "blackjack", total_credit - short, effective_bet)
 
         elif outcome in ("push", "double_push"):
             # Return the bet — no bonus applied on push.
@@ -816,8 +816,8 @@ class BlackjackView(discord.ui.View):
             if outcome == "win":
                 raw_payout = win_payout(bet)
                 hand_credit = self._apply_bonuses(raw_payout, bet, user)
-                await credit_balance(member, conf, user, hand_credit, interaction=interaction)
-                record_win(conf, user, "blackjack", hand_credit, bet)
+                short = await credit_balance(member, conf, user, hand_credit, interaction=interaction)
+                record_win(conf, user, "blackjack", hand_credit - short, bet)
 
             elif outcome == "push":
                 hand_credit = bet

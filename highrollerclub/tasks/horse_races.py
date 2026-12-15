@@ -172,28 +172,38 @@ class HorseRaceRunner(metaclass=CompositeMetaClass):
         """Pay `amount` in the given payment mode. False only on a retryable failure.
 
         Also used for Texas Hold'em refunds (label names the game in the log)."""
+        return await self._hr_pay(guild, conf, mode, user_id, amount, label) is not None
+
+    async def _hr_pay(
+        self, guild: discord.Guild | None, conf: GuildSettings, mode: str, user_id: int, amount: int,
+        label: str = "Horse Racing",
+    ) -> int | None:
+        """Pay `amount` like _hr_credit. Returns the amount a full bank couldn't take
+        (0 when all of it was paid), or None on a retryable failure."""
         amount = int(amount)
         if amount <= 0:
-            return True
+            return 0
         if mode == "chips":
             conf.get_user(user_id).chip_balance += amount
-            return True
+            return 0
         try:
             member = await self._hr_member(guild, user_id)
         except discord.HTTPException:
-            return False
+            return None
         if member is None:
             log.warning("%s: %s left guild %s; %s could not be paid", label, user_id, getattr(guild, "id", "?"), amount)
-            return True  # nothing we can ever do: don't retry forever
+            return 0  # nothing we can ever do: don't retry forever
         try:
             await bank.deposit_credits(member, amount)
         except BalanceTooHigh as exc:
+            room = max(0, exc.max_balance - await bank.get_balance(member))
             await bank.set_balance(member, exc.max_balance)
-            log.warning("%s: bank max reached for %s; part of %s not paid", label, user_id, amount)
+            log.warning("%s: bank max reached for %s; paid %s of %s", label, user_id, room, amount)
+            return amount - room
         except Exception:
             log.exception("%s: paying %s to %s failed", label, amount, user_id)
-            return False
-        return True
+            return None
+        return 0
 
     async def _hr_refund_all(self, guild: discord.Guild | None, conf: GuildSettings, race: HorseRace) -> int:
         """Refund every unpaid bet of `race`. Failed refunds move to race_pending_refunds."""
@@ -565,11 +575,15 @@ class HorseRaceRunner(metaclass=CompositeMetaClass):
             if bet.paid:
                 continue
             payout = payouts.get(bet.user_id, 0)
-            if payout > 0 and not await self._hr_credit(guild, conf, race.payment_mode, bet.user_id, payout):
-                conf.race_pending_refunds.append(RaceBet(user_id=bet.user_id, bet_type=bet.bet_type,
-                                                         horse_id=bet.horse_id, amount=payout))
+            short = 0
+            if payout > 0:
+                short = await self._hr_pay(guild, conf, race.payment_mode, bet.user_id, payout)
+                if short is None:  # retryable: paid in full later from race_pending_refunds
+                    conf.race_pending_refunds.append(RaceBet(user_id=bet.user_id, bet_type=bet.bet_type,
+                                                             horse_id=bet.horse_id, amount=payout))
+                    short = 0
             bet.paid = True
-            self._hr_record(conf, bet, payout, solo, win_backers)
+            self._hr_record(conf, bet, payout - short, solo, win_backers)
             self.save()
         return payouts, notes
 

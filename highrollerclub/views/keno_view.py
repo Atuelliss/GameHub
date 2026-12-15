@@ -696,8 +696,8 @@ class KenoView(discord.ui.View):
             if token_active:
                 total_payout += bonus_token_bonus(raw_payout, bet)
 
-            await credit_balance(member, conf, user, total_payout, interaction=interaction)
-            record_win(conf, user, "keno", total_payout, bet)
+            short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
+            record_win(conf, user, "keno", total_payout - short, bet)
 
         else:
             # ----------------------------------------------------------------
