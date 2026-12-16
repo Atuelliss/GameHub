@@ -10,6 +10,9 @@ from types import SimpleNamespace
 import pytest
 
 import highrollerclub.views.poker_view as poker_view
+from highrollerclub.commands.helper_functions import prestige_loss
+from highrollerclub.common.constants import PRESTIGE_SCALE, VIDEO_POKER_WIN_PRESTIGE_SCALE
+from highrollerclub.common.models import GuildSettings, User
 from highrollerclub.games.poker import VP_PAYTABLE, Card, calculate_vp_payout
 from highrollerclub.tests.test_holdem_tables import GUILD, FakeCog, member
 
@@ -85,13 +88,25 @@ def test_two_pair_wins_one_bet(monkeypatch):
     user, gained, text = play(monkeypatch, "two_pair")
     assert gained == 100
     assert (user.total_wins, user.total_payout_earned) == (1, 100)
-    assert user.prestige_points > 10.0 and "+100 profit" in text
+    assert user.prestige_points == pytest.approx(10.7) and "+100 profit" in text
 
 
 def test_low_pair_loses_the_bet(monkeypatch):
     user, gained, _ = play(monkeypatch, "nothing", streak=True)
     assert gained == -100
     assert user.total_losses == 1 and user.lucky_streak_expiry is None
+    assert user.prestige_points == pytest.approx(9.7)
+
+
+@pytest.mark.parametrize("rank, average", [(1, 0.004), (2, -0.004), (3, -0.012), (4, -0.020)])
+def test_prestige_is_about_break_even(rank, average):
+    """Average prestige per hand with perfect play: no farming, and no steep drain."""
+    conf = GuildSettings()
+    push = PERFECT_PLAY["jacks_or_better"]
+    win = sum(PERFECT_PLAY.values()) - push
+    gain = conf.prestige_win_points * PRESTIGE_SCALE["videopoker"] * VIDEO_POKER_WIN_PRESTIGE_SCALE
+    loss = prestige_loss(conf, User(rank=rank), "videopoker")
+    assert win * gain - (1 - win - push) * loss == pytest.approx(average, abs=0.001)
 
 
 def test_shown_paytable_matches_payouts():

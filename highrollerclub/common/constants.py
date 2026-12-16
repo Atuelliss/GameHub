@@ -225,6 +225,12 @@ PRESTIGE_SCALE: dict[str, float] = {
     "allin":      0.3,
 }
 
+# Extra scale on a Video Poker win only (losses keep PRESTIGE_SCALE). Jacks or Better is a
+# push, so only ~24% of hands win and ~55% lose: without this, even perfect play loses
+# prestige steadily. At the default points a win is 0.4 x 1.75 = +0.7 and a loss -0.3,
+# about break-even for a Member and a slow loss at higher ranks.
+VIDEO_POKER_WIN_PRESTIGE_SCALE: float = 1.75
+
 # Losses cost slightly more prestige at higher ranks: a multiple of
 # conf.prestige_loss_points by the rank held when the game was lost. Wins are the same at
 # every rank. Keep the steps small: at 1.15 the best play of the quick games is still just

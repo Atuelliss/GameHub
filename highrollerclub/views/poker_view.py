@@ -61,6 +61,7 @@ from ..common.constants import (
     PALETTE_GOLD,
     RANK_NAMES,
     SPECIALTY_TITLES,
+    VIDEO_POKER_WIN_PRESTIGE_SCALE,
     embed_image,
 )
 from ..common.models import GuildSettings, User
@@ -657,7 +658,8 @@ class VideoPokerView(discord.ui.View):
                 total_payout += bonus_token_bonus(raw_payout, bet)
 
             short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
-            record_win(conf, user, "videopoker", total_payout - short, bet)
+            record_win(conf, user, "videopoker", total_payout - short, bet,
+                       prestige_scale=VIDEO_POKER_WIN_PRESTIGE_SCALE)
 
         elif is_push:
             # Return the bet. No bonus and no record_win / record_loss, as in Blackjack.
