@@ -326,3 +326,50 @@ def test_random_table_session_never_loses_money():
             assert total_money(conf, ids) == start
         assert hands > 150
     asyncio.run(go())
+
+
+def test_hands_past_the_daily_cap_are_unranked():
+    """Friends folding to one player stop paying out once that player's counted hands are used up."""
+    async def go():
+        cog, conf, table = make_table([20000, 20000, 20000])
+        conf.holdem_daily_ranked_hands = 2
+        await seat_all(table, [20000, 20000, 20000])
+        for uid in (1, 2, 3):
+            conf.get_user(uid).prestige_points = 10.0
+
+        async def fold_to(winner):
+            """The button opens, both blinds fold."""
+            table.button_pos = winner - 2                                  # the deal moves the button onto the winner
+            assert await table.deal(1) is None
+            while table.phase == "hand":
+                uid = table.hand.to_act_id
+                await table.act(uid, "allin" if uid == winner else "fold")
+
+        await fold_to(1)
+        assert conf.get_user(1).prestige_points == 11.0 and not table.notes
+        await fold_to(1)
+        assert conf.get_user(1).prestige_points == 12.0
+        assert any("<@1>" in n and "counted hands" in n for n in table.notes)  # told once, on the hand that uses them up
+        blinds = conf.get_user(2).prestige_points
+        await fold_to(1)
+        winner = conf.get_user(1)
+        assert not table.notes
+        assert winner.prestige_points == 12.0 and conf.get_user(2).prestige_points == blinds
+        assert winner.holdem_fold_wins == 2 and winner.holdem_hands_dealt == 2
+        assert winner.game_win_counts["holdem"] == 3 and winner.unranked_wins["holdem"] == 1
+        assert total_money(conf, (1, 2, 3)) == 300_000                     # the money still moves
+        winner.holdem_day = "2000-01-01"                                   # a new day starts the count again
+        await fold_to(1)
+        assert winner.prestige_points == 13.0 and winner.holdem_day_ranked == 1
+    asyncio.run(go())
+
+
+def test_folding_for_free_does_not_use_a_counted_hand():
+    async def go():
+        cog, conf, table = make_table([5000, 5000, 5000])
+        await seat_all(table, [5000, 5000, 5000])
+        await table.deal(1)
+        while table.phase == "hand":
+            await table.act(table.hand.to_act_id, "fold")                  # button folds free, small blind loses
+        assert [conf.get_user(u).holdem_day_ranked for u in (1, 2, 3)] == [0, 1, 1]
+    asyncio.run(go())

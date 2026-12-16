@@ -95,6 +95,9 @@ from ..commands.helper_functions import (
     channel_allowed,
     record_loss,
     record_win,
+    rounds_prestige_result,
+    rounds_prestige_rules,
+    rounds_prestige_scale,
     validate_bet,
 )
 from ..games.double import calculate_pot, flip
@@ -478,7 +481,9 @@ class DoubleView(discord.ui.View):
 
         # Credit winnings and record stats.
         short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
-        record_win(conf, user, "double", total_payout - short, bet)
+        # Prestige depends on rolls survived, so one-roll cash-outs can't be farmed.
+        scale = rounds_prestige_scale("double", depth)
+        record_win(conf, user, "double", total_payout - short, bet, prestige_scale=scale)
 
         new_rank     = evaluate_rank(conf, user)
         rank_changed = new_rank != user.rank
@@ -502,6 +507,7 @@ class DoubleView(discord.ui.View):
             "depth":          depth,
             "pot":            pot,
             "payout":         total_payout,
+            "prestige":       conf.prestige_win_points * scale,
             "streak_cancelled": streak_cancelled,
             "rank_changed":   rank_changed,
             "old_rank":       old_rank,
@@ -597,6 +603,12 @@ class DoubleView(discord.ui.View):
         )
 
         e.add_field(
+            name="Prestige",
+            value=rounds_prestige_rules(self._conf, "double", "successful rolls"),
+            inline=False,
+        )
+
+        e.add_field(
             name="Bonuses",
             value=(
                 "• **Lucky Streak** -- adds 25% of your winnings on cash-out; cancelled on any loss\n"
@@ -672,12 +684,15 @@ class DoubleView(discord.ui.View):
         next_pot = pot * 2
 
         roll_word = "roll" if depth == 1 else "rolls"
+        points = self._conf.prestige_win_points
+        prestige_now = points * rounds_prestige_scale("double", depth)
+        prestige_next = points * rounds_prestige_scale("double", depth + 1)
 
         desc = (
             f"✅ **Roll {depth} -- Success!**\n\n"
             f"**Current pot: {pot:,} {cur}** after {depth} consecutive {roll_word}.\n\n"
-            f"**Cash Out** now and claim **{pot:,} {cur}**\n"
-            f"**Double Again** and try for **{next_pot:,} {cur}**\n\n"
+            f"**Cash Out** now and claim **{pot:,} {cur}** (**+{prestige_now:g}** prestige)\n"
+            f"**Double Again** and try for **{next_pot:,} {cur}** (**+{prestige_next:g}** prestige)\n\n"
             f"⚠️ A failed roll loses the entire **{pot:,} {cur}** pot."
         )
 
@@ -720,6 +735,7 @@ class DoubleView(discord.ui.View):
                 f"{depth} consecutive {roll_word} -- pot: **{pot:,}** {cur}\n"
                 f"Bet: **{bet:,}** {cur} → Payout: **{payout:,}** {cur} "
                 f"(net: **+{net:,}** {cur})\n"
+                f"{rounds_prestige_result('double', result['prestige'], 'successful rolls')}\n"
                 f"*{random.choice(_CASHOUT_FLAVOR)}*"
             )
         else:

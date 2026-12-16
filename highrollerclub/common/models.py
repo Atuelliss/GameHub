@@ -89,8 +89,8 @@ class User(Base):
     game_total_lost: dict[str, int] = Field(default_factory=dict)     # per-game total_lost
     game_highest_single_payout: dict[str, int] = Field(default_factory=dict)
     game_highest_bet: dict[str, int] = Field(default_factory=dict)
-    # Unranked plays: Club Poker hands past the daily per-opponent cap and Texas Hold'em hands with
-    # fewer than 3 players. They stay in the stats above (the money really moved) but are left out of
+    # Unranked plays: Club Poker hands past the daily per-opponent cap, and Texas Hold'em hands with
+    # fewer than 3 players or past the daily per-player cap. They stay in the stats above (the money really moved) but are left out of
     # prestige, win streaks, records, titles and leaderboards, which read the stats minus these.
     unranked_wins: dict[str, int] = Field(default_factory=dict)      # per game: wins that didn't count
     unranked_losses: dict[str, int] = Field(default_factory=dict)    # per game: losses that didn't count
@@ -106,6 +106,8 @@ class User(Base):
     race_best_multiple: float = 0.0     # best Win-bet return as a multiple of the stake (Longshot)
     race_called_it: int = 0             # Win bets cashed as the only backer of the winner (Called It)
     # Texas Hold'em title counters (only hands with 3+ players dealt in count, except royal flushes)
+    holdem_day: str | None = None       # UTC date holdem_day_ranked is for
+    holdem_day_ranked: int = 0          # counted hands used that day (GuildSettings.holdem_daily_ranked_hands)
     holdem_hands_dealt: int = 0         # Grinder
     holdem_fold_wins: int = 0           # Bluff Master: pots won when everyone else folded
     holdem_river_comebacks: int = 0     # River Rat
@@ -246,6 +248,7 @@ class GuildSettings(Base):
     clubpoker_holds: dict[str, ClubPokerHold] = Field(default_factory=dict)  # hand id -> money taken; refunded on load/unload
     # Fair play (see common/fair_play.py)
     pvp_daily_ranked_hands: int = 5              # Club Poker hands per day between the same two players that count toward progress
+    holdem_daily_ranked_hands: int = 20          # Hold'em hands per player per day that count toward progress
     fairplay_enabled: bool = False               # cheat monitoring: record evidence and alert the admins
     fairplay_channel_id: int | None = None       # where alerts are posted (admin roles are pinged)
     # Casino admin roles: members with one can use hrcset and bypass the channel lock, and alerts ping them

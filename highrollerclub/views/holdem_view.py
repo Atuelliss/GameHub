@@ -76,7 +76,7 @@ from ..common.constants import (
     RANK_NAMES,
     embed_image,
 )
-from ..common.fair_play import holdem_evidence, record_evidence
+from ..common.fair_play import holdem_evidence, holdem_slots_left, record_evidence
 from ..common.interactions import (
     expire_view,
     not_your_session,
@@ -101,6 +101,13 @@ def _parse_amount(raw: str) -> int | None:
         return None
     value = int(text)
     return value if value > 0 else None
+
+
+def _counted_hands_text(conf: GuildSettings) -> str:
+    return (
+        f"Only hands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players, and each player's first "
+        f"**{conf.holdem_daily_ranked_hands}** of the day, count toward prestige, titles and leaderboards."
+    )
 
 
 async def _currency_name(guild: discord.Guild, conf: GuildSettings) -> str:
@@ -509,18 +516,26 @@ class HoldemTable:
                 mode = entry.payment_mode if entry else conf.payment_mode
                 self.cog.hd_escrow_set(conf, seat.member.id, seat.stack, mode, self.channel_id)
 
-        # 2. Stats, prestige (3+ players only) and Hold'em title counters
+        # 2. Stats, prestige and Hold'em title counters. A hand counts toward a player's progress
+        #    with 3+ players, until they've used up their counted hands for the day.
+        reached_cap: list[int] = []
         for uid in stacks:
             user = conf.get_user(uid)
             put_in = result.contributed[uid]
             net = result.net[uid]
+            slots_left = holdem_slots_left(conf, user)
+            ranked = counted and slots_left > 0
             if put_in > 0 and net > 0:
-                record_win(conf, user, "holdem", result.payouts[uid], put_in, ranked=counted)
+                record_win(conf, user, "holdem", result.payouts[uid], put_in, ranked=ranked)
             elif put_in > 0 and net < 0:
-                record_loss(conf, user, "holdem", -net, ranked=counted, wagered=put_in)
+                record_loss(conf, user, "holdem", -net, ranked=ranked, wagered=put_in)
+            if ranked and put_in > 0 and net != 0:   # folding for free or breaking even doesn't use one up
+                user.holdem_day_ranked += 1
+                if slots_left == 1:
+                    reached_cap.append(uid)
             if uid in result.royal_flushes:
                 user.holdem_royal_flushes += 1      # pure luck: counts at any table size
-            if counted:
+            if ranked:
                 user.holdem_hands_dealt += 1
                 if result.fold_winner == uid:
                     user.holdem_fold_wins += 1
@@ -562,7 +577,11 @@ class HoldemTable:
         self.last_result = result
         self.last_hand_no = self.hand_no
         self.last_holes = {s.user_id: list(s.hole) for s in hand.seats}
-        self.notes = []
+        self.notes = [
+            f"<@{uid}> has played today's **{conf.holdem_daily_ranked_hands}** counted hands. "
+            "Later hands still play for real but don't change prestige, titles or leaderboards."
+            for uid in reached_cap
+        ]
         losers_at_showdown = [
             uid for uid in result.showdown_hands if uid not in result.main_pot_winners and result.net[uid] <= 0
         ]
@@ -758,7 +777,7 @@ class HoldemTable:
                 lines.append("⏳ Waiting for players. Press **Join** to take a seat.")
             else:
                 lines.append("⏳ Waiting for the host to deal.")
-            lines.append(f"Hands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players count toward prestige, titles and leaderboards.")
+            lines.append(_counted_hands_text(self.conf))
             lines.append(f"The table closes <t:{int(self.idle_deadline.timestamp())}:R> if no hand is dealt.")
         e.description = "\n".join(lines)
         if url := embed_image("holdem"):
@@ -1344,7 +1363,7 @@ class HoldemView(discord.ui.View):
             "in a row and you're sat out until you press **Sit Out / I'm Back**.\n"
             f"• Losing hands at showdown get {HOLDEM_MUCK_SECONDS} seconds to show or muck. All-in hands are always shown.\n"
             "• Leaving during a hand folds it; you're cashed out when the hand ends.\n"
-            f"• Only hands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players change prestige and count toward titles and leaderboards.\n"
+            f"• {_counted_hands_text(self._conf)}\n"
             "• No bonuses apply: no Lucky Streak, Bonus Bet Token or Multiplier Wheel. "
             "Every chip in a pot comes from the players.\n"
             f"• A table with no hand dealt for {HOLDEM_IDLE_CLOSE_MINUTES} minutes closes and returns every stack."
@@ -1469,7 +1488,7 @@ class HoldemView(discord.ui.View):
         table = self._cog.hd_table_in(self._member.guild.id, self._channel_id) if self._channel_id else None
         if table is not None:
             desc += "\n\n🃏 There's a table open in this channel: use its **Join** button."
-        desc += f"\n\nHands with {HOLDEM_PRESTIGE_MIN_PLAYERS}+ players count toward prestige, titles and leaderboards."
+        desc += f"\n\n{_counted_hands_text(self._conf)}"
         if mul := get_pending_multiplier(self._user):
             desc += f"\n\n⚡ Bonus snapshot: **{mul}x** multiplier is stored on your account, but Hold'em does not use it."
         if has_bonus_bet_token(self._user):

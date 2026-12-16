@@ -145,7 +145,8 @@ _GAME_HELP: dict[str, str] = {
     "double": (
         "**Double**\nPlace a bet. A virtual dice roll (47% chance by default, set by admins) is made. "
         "Win → your pot doubles. Lose → you lose everything. After each win, choose to **Cash Out** "
-        "and collect `bet × 2ⁿ`, or **Double Again** to risk it all for more."
+        "and collect `bet × 2ⁿ`, or **Double Again** to risk it all for more. "
+        "Prestige is earned only by cashing out after 2 or more successful rolls."
     ),
     "keno": (
         "**Keno**\nPick 1–10 numbers from a pool of 1–80. The draw selects 20 numbers. "

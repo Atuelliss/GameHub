@@ -50,7 +50,6 @@ from redbot.core import bank
 
 from ..abc import MixinMeta
 from ..common.constants import (
-    HILO_PRESTIGE_BY_ROUNDS,
     MULTIPLIER_ELIGIBLE_GAMES,
     PALETTE_GOLD,
     RANK_NAMES,
@@ -81,6 +80,9 @@ from ..commands.helper_functions import (
     channel_allowed,
     record_loss,
     record_win,
+    rounds_prestige_result,
+    rounds_prestige_rules,
+    rounds_prestige_scale,
     validate_bet,
 )
 from ..games.hi_lo import (
@@ -94,7 +96,6 @@ from ..games.hi_lo import (
     evaluate_guess,
     higher_chance,
     lower_chance,
-    prestige_scale,
 )
 
 # ---------------------------------------------------------------------------
@@ -568,7 +569,7 @@ class HiLoView(discord.ui.View):
         # Credit winnings and record.
         short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
         # Prestige depends on rounds survived, so one-guess cash-outs can't be farmed.
-        scale = prestige_scale(depth)
+        scale = rounds_prestige_scale("hilo", depth)
         record_win(conf, user, "hilo", total_payout - short, bet, prestige_scale=scale)
 
         new_rank   = evaluate_rank(conf, user)
@@ -690,19 +691,9 @@ class HiLoView(discord.ui.View):
             inline=False,
         )
 
-        points = self._conf.prestige_win_points
-        first, last = min(HILO_PRESTIGE_BY_ROUNDS), max(HILO_PRESTIGE_BY_ROUNDS)
-        tiers = "\n".join(
-            f"• **{rounds}{'+' if rounds == last else ''}** correct guesses: **+{points * scale:g}**"
-            for rounds, scale in sorted(HILO_PRESTIGE_BY_ROUNDS.items())
-        )
         e.add_field(
             name="Prestige",
-            value=(
-                f"Cashing out with fewer than **{first}** correct guesses earns no prestige. After that:\n"
-                f"{tiers}\n"
-                f"A wrong guess at any point costs **{self._conf.prestige_loss_points:g}**."
-            ),
+            value=rounds_prestige_rules(self._conf, "hilo", "correct guesses"),
             inline=False,
         )
 
@@ -839,7 +830,7 @@ class HiLoView(discord.ui.View):
                 f"**Chain: {depth} correct** -- Multiplier: **{mult}x**\n"
                 f"{card_block}\n"
                 f"Cash out now for **{potential:,}** {cur} and "
-                f"**+{self._conf.prestige_win_points * prestige_scale(depth):g}** prestige -- or push your luck?"
+                f"**+{self._conf.prestige_win_points * rounds_prestige_scale('hilo', depth):g}** prestige -- or push your luck?"
             )
 
         e.description = desc
@@ -878,16 +869,11 @@ class HiLoView(discord.ui.View):
             payout = result["payout"]
             mult   = f"{result.get('multiplier', 1.0):.2f}"
             guess_word = "guess" if depth == 1 else "guesses"
-            prestige = result["prestige"]
-            prestige_text = (
-                f"**+{prestige:g}**" if prestige
-                else f"no change (starts at {min(HILO_PRESTIGE_BY_ROUNDS)} correct guesses)"
-            )
             desc = (
                 f"**💰 Cashed Out!**\n"
                 f"Chain: **{depth}** correct {guess_word} -- multiplier: **{mult}x**\n"
                 f"Bet: **{bet:,}** {cur} → Payout: **{payout:,}** {cur}\n"
-                f"Prestige: {prestige_text}\n"
+                f"{rounds_prestige_result('hilo', result['prestige'], 'correct guesses')}\n"
                 f"*{random.choice(_WIN_CASHOUT_FLAVOR)}*"
             )
         else:

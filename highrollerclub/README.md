@@ -29,7 +29,7 @@ Every game has a How to Play screen in the menu, and admins can turn any game on
 - **Two payment modes:**
   - **House Chips:** players buy chips at the Teller Window with server currency. Cashing chips back out is optional and admin-controlled.
   - **Server Currency:** games use the player's bank balance directly.
-- **Ranks & prestige:** win to earn prestige, lose to drop it. The ranks are Member → Regular → High Roller → The Whale. Higher ranks can unlock bigger bets (bet multipliers are optional). Hi-Lo pays prestige by rounds survived: cashing out after 1–3 correct guesses earns none, then 4, 5 and 6+ earn 1.5×, 2.25× and 3× the normal win points.
+- **Ranks & prestige:** win to earn prestige, lose to drop it. The ranks are Member → Regular → High Roller → The Whale. Higher ranks can unlock bigger bets (bet multipliers are optional). Hi-Lo pays prestige by rounds survived: cashing out after 1–3 correct guesses earns none, then 4, 5 and 6+ earn 1.5×, 2.25× and 3× the normal win points. Double works the same way: 1 successful roll earns none, then 2, 3 and 4+ earn 2.5×, 5× and 7.5×. Quick games change prestige less per round, win or lose: War 0.25×, Slots and All-In 0.3×, Roulette, Blackjack and Video Poker 0.4×.
 - **Specialty titles:** earned for milestones like big payouts, long win streaks and lots of wins in a game.
 - **Bonus tokens:** a Bonus Bet token doubles the winnings of your next eligible game (used up win or lose), and a Free Spin token gives a free Slots pull.
 - **Scratch Cards:** a free card every cooldown period (default 24 hours). Scratch the panels to reveal a random reward from the server's prize pool.
@@ -64,16 +64,17 @@ Every game has a How to Play screen in the menu, and admins can turn any game on
 - **Timer:** 60 seconds to act by default. On timeout a player checks if they can, otherwise folds. Timing out in 2 hands in a row sits a player out until they press **Sit Out / I'm Back**.
 - **Showdown:** winning hands are shown. Losing hands get 15 seconds to show or muck. All-in run-outs are always face up.
 - **Rules:**
-  - Only hands with 3 or more players change prestige and count toward titles and leaderboards, so two players can't trade wins to climb ranks.
+  - Only hands with 3 or more players change prestige and count toward titles and leaderboards, and only each player's first 20 a day (UTC), so players can't trade wins to climb ranks. Later hands still play for real.
   - No bonuses apply: no Lucky Streak, Bonus Bet Token or Multiplier Wheel. The house takes nothing.
   - Leaving during a hand folds it; the player is cashed out when it ends. A player who runs out of chips leaves the table and can join again.
   - A table with no hand dealt for 10 minutes closes. Closing a table, or a bot restart, returns every stack (a hand in progress is cancelled).
 
 ## Fair play (Club Poker and Texas Hold'em)
 
-Two players could throw hands to each other to farm prestige, titles and leaderboard places. Two things stop that.
+Two players could throw hands to each other to farm prestige, titles and leaderboard places. Three things stop that.
 
-- **Daily counted hands (always on):** only the first 5 Club Poker hands a day (UTC) between the same two players count toward prestige, win streaks, records, titles and leaderboards. Later hands still play for real money and still appear in the money stats, but they're unranked. Hold'em uses its 3-player rule instead. Admins can change the 5 (0–50).
+- **Daily counted hands (always on):** only the first 5 Club Poker hands a day (UTC) between the same two players count toward prestige, win streaks, records, titles and leaderboards. Later hands still play for real money and still appear in the money stats, but they're unranked. Admins can change the 5 (0–50).
+- **Hold'em counted hands (always on):** hands count only with 3 or more players, and only each player's first 20 a day. The limit is per player, so bringing more friends to fold to one person doesn't raise it. Folding without putting chips in doesn't use one up. Admins can change the 20 (0–200).
 - **Cheat monitoring (optional, off by default):** for every pair of players who decide a hand between them, the cog keeps how many chips each has won from the other, how often one folded while holding the better hand (Club Poker after the draw; Hold'em on the river), and how often one lost a Club Poker hand by running out the clock. A pair is flagged at 3 better-hand folds, 3 timeout losses, or 85% of the chips going one way over 15+ hands. Each new reason is posted once to the alert channel, pinging the casino admin roles (`[p]hrcset roles add`), or Red's admin roles if none are set. Flags are for an admin to look at, never automatic punishment.
 - **Club Poker restarts:** antes and bets are saved while a hand is played, so a restart or reload mid-hand refunds them.
 - **Titles:** Grinder, Bluff Master, River Rat, Shove Survivor, Monster Pot, Royal Treatment, Bad Beat and Table Captain.
@@ -140,6 +141,7 @@ Require Manage Server, Red admin, bot owner, or a casino admin role (`[p]hrcset 
 | `[p]hrcset monitor on [channel]` / `off` | Turn cheat monitoring on (optionally setting the alert channel) or off. |
 | `[p]hrcset monitor channel <channel>` | Set the channel alerts are posted in (they ping the casino admin roles). |
 | `[p]hrcset monitor dailyhands <0-50>` | Club Poker hands per day between the same two players that count toward progress (default 5). |
+| `[p]hrcset monitor holdemhands <0-200>` | Hold'em hands per day that count toward each player's progress (default 20). |
 | `[p]hrcset roles` | List the casino admin roles. Members with one can use every `hrcset` command and play in any channel, and cheat-monitoring alerts ping them. |
 | `[p]hrcset roles add <role>` / `remove <role>` | Add or remove a casino admin role. Separate from Red's admin roles. Only server staff (owner, Manage Server, Red admins) can change these. |
 | `[p]hrcset suspicious` | List flagged pairs with their evidence, most evidence first. |

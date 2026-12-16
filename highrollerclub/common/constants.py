@@ -211,17 +211,30 @@ HOLDEM_MUCK_SECONDS = 15             # losing hands at showdown: time to show or
 # for a specific game.  Games not listed here use 1.0 (full delta).
 # Slots is intentionally reduced because its high play frequency and
 # naturally low win rate would otherwise erode prestige too quickly.
+# The others are quick games won close to half the time. At the default win/loss points
+# (+1 / -0.75) anything won more than ~43% of the time gains prestige on average, so at
+# full value they could be repeated for a fast climb. These keep the best play at about
+# +0.03 a round, in line with Hi-Lo.
 
 PRESTIGE_SCALE: dict[str, float] = {
-    "slots": 0.3,
+    "slots":      0.3,
+    "war":        0.25,
+    "roulette":   0.4,
+    "blackjack":  0.4,
+    "videopoker": 0.4,
+    "allin":      0.3,
 }
 
-# Hi-Lo cash-outs earn prestige by rounds survived (correct guesses), as a multiple
-# of conf.prestige_win_points. Fewer rounds than the first key earn nothing, and
-# rounds past the last key earn the same as the last key.
-# At the default win/loss points, perfect play for prestige gains only about +0.03 a
-# hand. Raising these makes Hi-Lo farmable quickly: starting at 2.0 gives about +0.13.
-HILO_PRESTIGE_BY_ROUNDS: dict[int, float] = {4: 1.5, 5: 2.25, 6: 3.0}
+# Press-your-luck games earn prestige by rounds survived (correct guesses / successful
+# rolls) when the player cashes out, as a multiple of conf.prestige_win_points. Fewer
+# rounds than a game's first key earn nothing, and rounds past the last key earn the
+# same as the last key. Tuned so repeating the best strategy gains next to nothing at the
+# default win/loss points: about +0.03 a hand for Hi-Lo, and -0.03 for Double (+0.03 at
+# its highest admin win chance). Raising a game's first value makes it farmable quickly.
+PRESTIGE_BY_ROUNDS: dict[str, dict[int, float]] = {
+    "hilo":   {4: 1.5, 5: 2.25, 6: 3.0},
+    "double": {2: 2.5, 3: 5.0, 4: 7.5},
+}
 
 # ---------------------------------------------------------------------------
 # Per-game configurable RNG parameters (pure-RNG games only)

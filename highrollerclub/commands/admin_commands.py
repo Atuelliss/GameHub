@@ -163,6 +163,7 @@ class _WizardState:
 
         # Fair play
         self.pvp_daily_ranked_hands = conf.pvp_daily_ranked_hands
+        self.holdem_daily_ranked_hands = conf.holdem_daily_ranked_hands
         self.fairplay_enabled = conf.fairplay_enabled
         self.fairplay_channel_id = conf.fairplay_channel_id
 
@@ -1977,14 +1978,17 @@ class _Page14Holdem(_WizardPageBase):
 _SUSPICIOUS_SHOWN = 10  # pairs listed by `hrcset suspicious` (most evidence first)
 
 
-def _fairplay_summary(enabled: bool, channel_id: int | None, daily_cap: int) -> str:
+def _fairplay_summary(enabled: bool, channel_id: int | None, daily_cap: int, holdem_cap: int) -> str:
     if not enabled:
         monitor = "Cheat monitoring off"
     elif channel_id:
         monitor = f"Cheat monitoring on, alerts in <#{channel_id}>"
     else:
         monitor = "Cheat monitoring on, ⚠️ no alert channel (use `hrcset suspicious` to check)"
-    return f"{monitor} · {daily_cap} counted Club Poker hands per pair per day"
+    return (
+        f"{monitor} · {daily_cap} counted Club Poker hands per pair per day"
+        f" · {holdem_cap} counted Hold'em hands per player per day"
+    )
 
 
 class _Page15FairPlay(_WizardPageBase):
@@ -2002,9 +2006,12 @@ class _Page15FairPlay(_WizardPageBase):
         )
         toggle.callback = self._toggle
         self.add_item(toggle)
-        cap = discord.ui.Button(label=f"Daily Counted Hands ({s.pvp_daily_ranked_hands})", style=discord.ButtonStyle.blurple, row=0)
+        cap = discord.ui.Button(label=f"Club Poker Daily Hands ({s.pvp_daily_ranked_hands})", style=discord.ButtonStyle.blurple, row=0)
         cap.callback = self._edit_cap
         self.add_item(cap)
+        holdem_cap = discord.ui.Button(label=f"Hold'em Daily Hands ({s.holdem_daily_ranked_hands})", style=discord.ButtonStyle.blurple, row=0)
+        holdem_cap.callback = self._edit_holdem_cap
+        self.add_item(holdem_cap)
 
         if s.fairplay_enabled:
             select = discord.ui.ChannelSelect(
@@ -2032,11 +2039,12 @@ class _Page15FairPlay(_WizardPageBase):
         s = self.state
         e = discord.Embed(title="Fair Play", color=PALETTE_GOLD)
         e.description = (
-            "Two players can throw hands to each other in Club Poker and Texas Hold'em to farm "
+            "Players can throw hands to each other in Club Poker and Texas Hold'em to farm "
             "prestige, titles and leaderboard places.\n\n"
             f"**Daily counted hands** (always on): only the first **{s.pvp_daily_ranked_hands}** Club Poker hands a day "
             "between the same two players count toward prestige, titles and leaderboards. Later hands still play "
-            "for real money. Texas Hold'em hands count only with 3+ players.\n\n"
+            "for real money. Texas Hold'em hands count only with 3+ players, and only each player's first "
+            f"**{s.holdem_daily_ranked_hands}** a day.\n\n"
             "**Cheat monitoring** (optional): watches for players folding the better hand, losing on purpose by "
             "running out the clock, and money flowing one way between two players. When a pair looks staged, "
             "an alert pings your casino admin roles (set with `hrcset roles add`). "
@@ -2050,7 +2058,11 @@ class _Page15FairPlay(_WizardPageBase):
         if s.fairplay_enabled:
             channel = f"<#{s.fairplay_channel_id}>" if s.fairplay_channel_id else "⚠️ Not set: choose one below"
             e.add_field(name="Alert Channel", value=channel, inline=True)
-        e.add_field(name="Daily Counted Hands", value=f"{s.pvp_daily_ranked_hands} per pair", inline=True)
+        e.add_field(
+            name="Daily Counted Hands",
+            value=f"Club Poker: {s.pvp_daily_ranked_hands} per pair\nHold'em: {s.holdem_daily_ranked_hands} per player",
+            inline=True,
+        )
         e.set_footer(text=self._footer())
         return e
 
@@ -2074,16 +2086,22 @@ class _Page15FairPlay(_WizardPageBase):
         await safe_edit_original_response(interaction, embed=self._build_embed(), view=self)
 
     async def _edit_cap(self, interaction: discord.Interaction) -> None:
-        low, high = fp.DAILY_CAP_RANGE
+        await self._edit_daily_hands(interaction, "pvp_daily_ranked_hands", "Club Poker hands per pair per day", fp.DAILY_CAP_RANGE)
+
+    async def _edit_holdem_cap(self, interaction: discord.Interaction) -> None:
+        await self._edit_daily_hands(interaction, "holdem_daily_ranked_hands", "Hold'em hands per player per day", fp.HOLDEM_DAILY_CAP_RANGE)
+
+    async def _edit_daily_hands(self, interaction: discord.Interaction, attr: str, label: str, limits: tuple[int, int]) -> None:
+        low, high = limits
         modal = _SingleInputModal(
-            "Daily Counted Hands", f"Club Poker hands per pair per day ({low}–{high})",
-            default=str(self.state.pvp_daily_ranked_hands),
+            "Daily Counted Hands", f"{label} ({low}–{high})",
+            default=str(getattr(self.state, attr)),
         )
         await interaction.response.send_modal(modal)
         await modal.wait()
         raw = (modal.value or "").strip()
         if raw.isdigit() and low <= int(raw) <= high:
-            self.state.pvp_daily_ranked_hands = int(raw)
+            setattr(self.state, attr, int(raw))
         elif raw:
             await interaction.followup.send(f"❌ Enter a whole number from {low} to {high}. Nothing was changed.", ephemeral=True)
         self._add_buttons()
@@ -2154,7 +2172,7 @@ class _PageConfirmSave(discord.ui.View):
         )
         e.add_field(
             name="Fair Play",
-            value=_fairplay_summary(s.fairplay_enabled, s.fairplay_channel_id, s.pvp_daily_ranked_hands),
+            value=_fairplay_summary(s.fairplay_enabled, s.fairplay_channel_id, s.pvp_daily_ranked_hands, s.holdem_daily_ranked_hands),
             inline=False,
         )
 
@@ -2385,7 +2403,7 @@ class Admin(MixinMeta):
         )
         e.add_field(
             name="Fair Play",
-            value=_fairplay_summary(conf.fairplay_enabled, conf.fairplay_channel_id, conf.pvp_daily_ranked_hands),
+            value=_fairplay_summary(conf.fairplay_enabled, conf.fairplay_channel_id, conf.pvp_daily_ranked_hands, conf.holdem_daily_ranked_hands),
             inline=False,
         )
 
@@ -2944,7 +2962,7 @@ class Admin(MixinMeta):
         if ctx.invoked_subcommand is None:
             conf = self.db.get_conf(ctx.guild)
             await ctx.send(
-                "**Fair play:** " + _fairplay_summary(conf.fairplay_enabled, conf.fairplay_channel_id, conf.pvp_daily_ranked_hands)
+                "**Fair play:** " + _fairplay_summary(conf.fairplay_enabled, conf.fairplay_channel_id, conf.pvp_daily_ranked_hands, conf.holdem_daily_ranked_hands)
             )
             await _send_subcommand_help(ctx, ctx.command)
 
@@ -2997,6 +3015,18 @@ class Admin(MixinMeta):
         conf.pvp_daily_ranked_hands = hands
         self.save()
         await ctx.send(f"✅ The first **{hands}** Club Poker hands a day between the same two players now count.")
+
+    @hrcset_monitor.command(name="holdemhands")
+    async def monitor_holdemhands(self, ctx: commands.Context, hands: int) -> None:
+        """Texas Hold'em hands per day that count toward each player's progress."""
+        low, high = fp.HOLDEM_DAILY_CAP_RANGE
+        if not low <= hands <= high:
+            await ctx.send(f"❌ Daily counted Hold'em hands must be from {low} to {high}.")
+            return
+        conf = self.db.get_conf(ctx.guild)
+        conf.holdem_daily_ranked_hands = hands
+        self.save()
+        await ctx.send(f"✅ Each player's first **{hands}** Hold'em hands a day now count.")
 
     @hrcset.group(name="roles", aliases=["adminroles"], invoke_without_command=True)
     async def hrcset_roles(self, ctx: commands.Context) -> None:

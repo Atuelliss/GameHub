@@ -20,6 +20,7 @@ from ..common.constants import (
     HOLDEM_TIER_COUNT,
     LUCKY_STREAK_BONUS_PCT,
     MULTIPLIER_ELIGIBLE_GAMES,
+    PRESTIGE_BY_ROUNDS,
     PRESTIGE_SCALE,
 )
 from ..common.models import GuildSettings, HoldemStakeTier, User
@@ -307,6 +308,37 @@ _UNRANKED_PART: dict[str, str] = {
 }
 
 
+def rounds_prestige_scale(game_slug: str, rounds: int) -> float:
+    """Share of the normal win prestige earned by cashing out after ``rounds`` rounds.
+
+    For the press-your-luck games in PRESTIGE_BY_ROUNDS. 0.0 below a game's first
+    listed round, so short, safe hands can't be repeated to climb ranks.
+    """
+    return max((scale for needed, scale in PRESTIGE_BY_ROUNDS[game_slug].items() if rounds >= needed), default=0.0)
+
+
+def rounds_prestige_rules(conf: GuildSettings, game_slug: str, round_name: str) -> str:
+    """How to Play text for a PRESTIGE_BY_ROUNDS game. round_name is plural, e.g. "correct guesses"."""
+    table = PRESTIGE_BY_ROUNDS[game_slug]
+    last = max(table)
+    tiers = "\n".join(
+        f"• **{rounds}{'+' if rounds == last else ''}** {round_name}: **+{conf.prestige_win_points * scale:g}**"
+        for rounds, scale in sorted(table.items())
+    )
+    return (
+        f"Cashing out with fewer than **{min(table)}** {round_name} earns no prestige. After that:\n"
+        f"{tiers}\n"
+        f"Losing at any point costs **{conf.prestige_loss_points:g}**."
+    )
+
+
+def rounds_prestige_result(game_slug: str, prestige: float, round_name: str) -> str:
+    """Cash-out result text: the prestige earned, or how many rounds it takes to earn some."""
+    if prestige:
+        return f"Prestige: **+{prestige:g}**"
+    return f"Prestige: no change (starts at {min(PRESTIGE_BY_ROUNDS[game_slug])} {round_name})"
+
+
 def record_win(
     conf: GuildSettings,
     user: User,
@@ -330,8 +362,8 @@ def record_win(
     the record stats are left alone, and the win is also noted as unranked so
     titles and leaderboards can leave it out.
 
-    prestige_scale multiplies the prestige for this one win (Hi-Lo pays by rounds
-    survived); 0 leaves prestige unchanged while everything else is recorded.
+    prestige_scale multiplies the prestige for this one win (Hi-Lo and Double
+    pay by rounds survived, see rounds_prestige_scale); 0 leaves prestige unchanged while everything else is recorded.
 
     Does NOT call evaluate_rank — caller is responsible for that after this
     function returns.

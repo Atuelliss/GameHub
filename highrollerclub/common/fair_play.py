@@ -3,10 +3,12 @@
 Two players can trade wins on purpose: one throws hands so the other gains prestige,
 titles and leaderboard places. Two defences live here.
 
-1. A cap (always on). Club Poker hands between the same two players count toward
+1. Daily caps (always on). Club Poker hands between the same two players count toward
    progress only up to GuildSettings.pvp_daily_ranked_hands a day (UTC). Later hands
    still play for real money but are recorded as unranked (see record_win). Texas
-   Hold'em uses its own rule instead: only hands with 3+ players count.
+   Hold'em hands count only with 3+ players, and only the first
+   GuildSettings.holdem_daily_ranked_hands a day for each player. That cap is per
+   player, not per pair, so bringing more friends to fold to one player doesn't raise it.
 
 2. Monitoring (GuildSettings.fairplay_enabled). For every pair of players who decide
    a hand between them, a PairRecord keeps:
@@ -31,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Iterable, Sequence
 
 from ..games.holdem import best_hand
-from .models import GuildSettings, PairRecord
+from .models import GuildSettings, PairRecord, User
 
 # Thresholds. Each one is per pair and per player (a one-way pattern).
 BETTER_FOLDS_FLAG = 3          # folds with the better hand to the same opponent
@@ -40,6 +42,7 @@ FLOW_MIN_HANDS = 15            # hands between them before the money flow is jud
 FLOW_SHARE_FLAG = 0.85         # share of the chips that moved between them going one way
 
 DAILY_CAP_RANGE: tuple[int, int] = (0, 50)  # admin range for pvp_daily_ranked_hands
+HOLDEM_DAILY_CAP_RANGE: tuple[int, int] = (0, 200)  # admin range for holdem_daily_ranked_hands
 
 REASON_LABELS: dict[str, str] = {
     "better_folds": "folds while holding the better hand",
@@ -67,7 +70,7 @@ def get_pair(conf: GuildSettings, a: int, b: int) -> PairRecord:
 
 
 # ---------------------------------------------------------------------------
-# The daily cap (Club Poker)
+# The daily caps (Club Poker per pair, Texas Hold'em per player)
 # ---------------------------------------------------------------------------
 
 def take_ranked_slot(conf: GuildSettings, a: int, b: int, today: str | None = None) -> bool:
@@ -81,6 +84,15 @@ def take_ranked_slot(conf: GuildSettings, a: int, b: int, today: str | None = No
         return False
     pair.day_ranked += 1
     return True
+
+
+def holdem_slots_left(conf: GuildSettings, user: User, today: str | None = None) -> int:
+    """How many more Hold'em hands count toward this player's progress today."""
+    today = today or _today()
+    if user.holdem_day != today:
+        user.holdem_day = today
+        user.holdem_day_ranked = 0
+    return max(0, conf.holdem_daily_ranked_hands - user.holdem_day_ranked)
 
 
 # ---------------------------------------------------------------------------
