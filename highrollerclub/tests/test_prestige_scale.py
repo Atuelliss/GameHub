@@ -68,3 +68,34 @@ def test_wizard_shows_and_saves_the_holdem_cap():
         assert "35 per player" in "".join(f.value for f in page._build_embed().fields)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("rank, scale", [(1, 1.0), (2, 1.05), (3, 1.10), (4, 1.15)])
+def test_losses_cost_more_at_higher_ranks(rank, scale):
+    conf = GuildSettings()
+    user = conf.get_user(1)
+    user.rank, user.prestige_points = rank, 100.0
+    record_win(conf, user, "keno", 200, 100)
+    assert user.prestige_points == 101.0                                   # wins are the same at every rank
+    record_loss(conf, user, "keno", 100)
+    assert user.prestige_points == pytest.approx(101.0 - 0.75 * scale)
+    record_loss(conf, user, "war", 100)                                    # on top of the per-game scale
+    assert user.prestige_points == pytest.approx(101.0 - 0.75 * scale * 1.25)
+    record_loss(conf, user, "holdem", 100, ranked=False)                   # unranked hands still cost nothing
+    assert user.prestige_points == pytest.approx(101.0 - 0.75 * scale * 1.25)
+
+
+def test_rank_page_and_rules_show_the_loss_by_rank():
+    from highrollerclub.commands.admin_commands import _Page2RankProgression
+    from highrollerclub.commands.helper_functions import rounds_prestige_rules
+
+    async def run():
+        conf = GuildSettings()
+        user = conf.get_user(1)
+        assert "costs **0.75** at your rank" in rounds_prestige_rules(conf, user, "hilo", "correct guesses")
+        user.rank = 4
+        assert "costs **0.86** at your rank" in rounds_prestige_rules(conf, user, "hilo", "correct guesses")
+        page = _Page2RankProgression(SimpleNamespace(author=SimpleNamespace(id=1)), _WizardState(conf), None)
+        assert "The Whale 1.15×" in page._build_embed().description
+
+    asyncio.run(run())

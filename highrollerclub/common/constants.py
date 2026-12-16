@@ -225,6 +225,12 @@ PRESTIGE_SCALE: dict[str, float] = {
     "allin":      0.3,
 }
 
+# Losses cost slightly more prestige at higher ranks: a multiple of
+# conf.prestige_loss_points by the rank held when the game was lost. Wins are the same at
+# every rank. Keep the steps small: at 1.15 the best play of the quick games is still just
+# above break-even, and from about 1.2 most of them drop a player back down on average.
+PRESTIGE_LOSS_BY_RANK: dict[int, float] = {1: 1.0, 2: 1.05, 3: 1.10, 4: 1.15}
+
 # Press-your-luck games earn prestige by rounds survived (correct guesses / successful
 # rolls) when the player cashes out, as a multiple of conf.prestige_win_points. Fewer
 # rounds than a game's first key earn nothing, and rounds past the last key earn the

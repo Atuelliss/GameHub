@@ -693,7 +693,7 @@ class HiLoView(discord.ui.View):
 
         e.add_field(
             name="Prestige",
-            value=rounds_prestige_rules(self._conf, "hilo", "correct guesses"),
+            value=rounds_prestige_rules(self._conf, self._user, "hilo", "correct guesses"),
             inline=False,
         )
 

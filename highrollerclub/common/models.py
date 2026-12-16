@@ -177,7 +177,7 @@ class GuildSettings(Base):
     # Rank is recalculated from live prestige_points after every game. Crossing a threshold down demotes exactly as crossing it up promotes. There is no floor between ranks — a Whale can drop straight to Member.
     # Prestige point values (admin-configurable)                           
     prestige_win_points: float = 1.0    # added per win (min 0.1)
-    prestige_loss_points: float = 0.75  # removed per loss, floored at 0 (min 0.0)
+    prestige_loss_points: float = 0.75  # removed per loss, floored at 0 (min 0.0); slightly more at higher ranks (constants.PRESTIGE_LOSS_BY_RANK)
     # Rank bet multipliers                                                 
     rank1_multiplier: float = 1.0  # Member
     rank2_multiplier: float = 1.5  # Regular

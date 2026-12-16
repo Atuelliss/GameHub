@@ -10,6 +10,7 @@ from redbot.core import commands
 from ..abc import MixinMeta
 from ..common.interactions import safe_edit_original_response
 from ..common.constants import (
+    PRESTIGE_LOSS_BY_RANK,
     ALLIN_RISK_TIERS,
     BIG6_DEFAULT_SEGMENTS,
     BIG6_FIXED_SEGMENTS,
@@ -382,6 +383,9 @@ class _Page2RankProgression(_WizardPageBase):
     def _build_embed(self) -> discord.Embed:
         e = discord.Embed(title="Rank Progression", color=PALETTE_GOLD)
         e.description = "Rank is fluid — players promote and demote based on their current prestige point total. There is no floor between ranks."
+        e.description += "\n\nLosses cost slightly more at higher ranks: " + ", ".join(
+            f"{RANK_NAMES[rank]} {scale:g}×" for rank, scale in PRESTIGE_LOSS_BY_RANK.items()
+        ) + " the loss points."
         e.add_field(name="Regular Threshold", value=f"{self.state.rank2_threshold:,} pts", inline=True)
         e.add_field(name="High Roller Threshold", value=f"{self.state.rank3_threshold:,} pts", inline=True)
         e.add_field(name="Whale Threshold", value=f"{self.state.rank4_threshold:,} pts", inline=True)

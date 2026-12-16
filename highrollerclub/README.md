@@ -29,7 +29,7 @@ Every game has a How to Play screen in the menu, and admins can turn any game on
 - **Two payment modes:**
   - **House Chips:** players buy chips at the Teller Window with server currency. Cashing chips back out is optional and admin-controlled.
   - **Server Currency:** games use the player's bank balance directly.
-- **Ranks & prestige:** win to earn prestige, lose to drop it. The ranks are Member → Regular → High Roller → The Whale. Higher ranks can unlock bigger bets (bet multipliers are optional). Hi-Lo pays prestige by rounds survived: cashing out after 1–3 correct guesses earns none, then 4, 5 and 6+ earn 1.5×, 2.25× and 3× the normal win points. Double works the same way: 1 successful roll earns none, then 2, 3 and 4+ earn 2.5×, 5× and 7.5×. Quick games change prestige less per round, win or lose: War 0.25×, Slots and All-In 0.3×, Roulette, Blackjack and Video Poker 0.4×.
+- **Ranks & prestige:** win to earn prestige, lose to drop it. The ranks are Member → Regular → High Roller → The Whale. Higher ranks can unlock bigger bets (bet multipliers are optional). Hi-Lo pays prestige by rounds survived: cashing out after 1–3 correct guesses earns none, then 4, 5 and 6+ earn 1.5×, 2.25× and 3× the normal win points. Double works the same way: 1 successful roll earns none, then 2, 3 and 4+ earn 2.5×, 5× and 7.5×. Quick games change prestige less per round, win or lose: War 0.25×, Slots and All-In 0.3×, Roulette, Blackjack and Video Poker 0.4×. Losses cost slightly more at higher ranks: 5% more for a Regular, 10% for a High Roller and 15% for The Whale.
 - **Specialty titles:** earned for milestones like big payouts, long win streaks and lots of wins in a game.
 - **Bonus tokens:** a Bonus Bet token doubles the winnings of your next eligible game (used up win or lose), and a Free Spin token gives a free Slots pull.
 - **Scratch Cards:** a free card every cooldown period (default 24 hours). Scratch the panels to reveal a random reward from the server's prize pool.
@@ -124,7 +124,7 @@ Require Manage Server, Red admin, bot owner, or a casino admin role (`[p]hrcset 
 | `[p]hrcset set rankmultipliers <enable\|disable>` | Turn rank bet multipliers on or off. |
 | `[p]hrcset set multiplier <rank> <value>` | Bet multiplier for ranks 2–4 (1.0–10.0). Member is always 1.0×. |
 | `[p]hrcset set rankthreshold <rank> <amount>` | Prestige needed for ranks 2–4 (must climb: Regular < High Roller < Whale). |
-| `[p]hrcset set prestigewin <points>` / `prestigeloss <points>` | Prestige gained per win and lost per loss. |
+| `[p]hrcset set prestigewin <points>` / `prestigeloss <points>` | Prestige gained per win and lost per loss (losses cost 5–15% more at higher ranks). |
 | `[p]hrcset set allintier <tier>` | Highest All-In risk tier players can use (1–5). |
 | `[p]hrcset set housesegments <count>` | House segments on the Big Six Wheel (0, 2, 4 or 6; default 2). |
 | `[p]hrcset set scratch <enable\|disable>` / `scratchcooldown <hours>` | Scratch Cards on/off and their cooldown. |

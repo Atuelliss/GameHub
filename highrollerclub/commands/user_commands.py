@@ -1335,6 +1335,7 @@ class HelpView(_NavViewBase):
             name="🏆 Ranks & Prestige",
             value=(
                 "Earn prestige points by winning games and lose points by losing. "
+                "Losses cost slightly more the higher your rank. "
                 "Ranks: Member → Regular → High Roller → The Whale. "
                 "Higher ranks unlock larger bet limits (if enabled by admins)."
             ),

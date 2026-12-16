@@ -21,6 +21,7 @@ from ..common.constants import (
     LUCKY_STREAK_BONUS_PCT,
     MULTIPLIER_ELIGIBLE_GAMES,
     PRESTIGE_BY_ROUNDS,
+    PRESTIGE_LOSS_BY_RANK,
     PRESTIGE_SCALE,
 )
 from ..common.models import GuildSettings, HoldemStakeTier, User
@@ -317,7 +318,12 @@ def rounds_prestige_scale(game_slug: str, rounds: int) -> float:
     return max((scale for needed, scale in PRESTIGE_BY_ROUNDS[game_slug].items() if rounds >= needed), default=0.0)
 
 
-def rounds_prestige_rules(conf: GuildSettings, game_slug: str, round_name: str) -> str:
+def prestige_loss(conf: GuildSettings, user: User, game_slug: str) -> float:
+    """Prestige this player loses for losing this game at their current rank."""
+    return conf.prestige_loss_points * PRESTIGE_SCALE.get(game_slug, 1.0) * PRESTIGE_LOSS_BY_RANK.get(user.rank, 1.0)
+
+
+def rounds_prestige_rules(conf: GuildSettings, user: User, game_slug: str, round_name: str) -> str:
     """How to Play text for a PRESTIGE_BY_ROUNDS game. round_name is plural, e.g. "correct guesses"."""
     table = PRESTIGE_BY_ROUNDS[game_slug]
     last = max(table)
@@ -328,7 +334,7 @@ def rounds_prestige_rules(conf: GuildSettings, game_slug: str, round_name: str) 
     return (
         f"Cashing out with fewer than **{min(table)}** {round_name} earns no prestige. After that:\n"
         f"{tiers}\n"
-        f"Losing at any point costs **{conf.prestige_loss_points:g}**."
+        f"Losing at any point costs **{round(prestige_loss(conf, user, game_slug), 2):g}** at your rank."
     )
 
 
@@ -403,7 +409,7 @@ def record_loss(
     wagered: int | None = None,
 ) -> None:
     """Records a game loss: increments lifetime and per-game stats, updates
-    personal records, resets win streak, subtracts prestige points
+    personal records, resets win streak, subtracts prestige points by rank
     (floored at 0.0) and uses up a pending Multiplier Wheel boost on eligible games.
 
     ranked=False records the money stats only (see record_win).
@@ -441,7 +447,7 @@ def record_loss(
     if amount_lost > user.game_highest_bet.get(game_slug, 0):
         user.game_highest_bet[game_slug] = amount_lost
 
-    user.prestige_points = max(0.0, user.prestige_points - conf.prestige_loss_points * PRESTIGE_SCALE.get(game_slug, 1.0))
+    user.prestige_points = max(0.0, user.prestige_points - prestige_loss(conf, user, game_slug))
 
 
 # ---------------------------------------------------------------------------

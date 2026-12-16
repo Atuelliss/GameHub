@@ -604,7 +604,7 @@ class DoubleView(discord.ui.View):
 
         e.add_field(
             name="Prestige",
-            value=rounds_prestige_rules(self._conf, "double", "successful rolls"),
+            value=rounds_prestige_rules(self._conf, self._user, "double", "successful rolls"),
             inline=False,
         )
 
