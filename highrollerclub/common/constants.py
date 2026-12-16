@@ -216,6 +216,13 @@ PRESTIGE_SCALE: dict[str, float] = {
     "slots": 0.3,
 }
 
+# Hi-Lo cash-outs earn prestige by rounds survived (correct guesses), as a multiple
+# of conf.prestige_win_points. Fewer rounds than the first key earn nothing, and
+# rounds past the last key earn the same as the last key.
+# At the default win/loss points, perfect play for prestige gains only about +0.03 a
+# hand. Raising these makes Hi-Lo farmable quickly: starting at 2.0 gives about +0.13.
+HILO_PRESTIGE_BY_ROUNDS: dict[int, float] = {4: 1.5, 5: 2.25, 6: 3.0}
+
 # ---------------------------------------------------------------------------
 # Per-game configurable RNG parameters (pure-RNG games only)
 # ---------------------------------------------------------------------------

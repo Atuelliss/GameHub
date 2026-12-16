@@ -34,6 +34,8 @@ from __future__ import annotations
 import random
 from typing import NamedTuple
 
+from ..common.constants import HILO_PRESTIGE_BY_ROUNDS
+
 # ---------------------------------------------------------------------------
 # Card definitions  (mirrors games/war.py for consistency)
 # ---------------------------------------------------------------------------
@@ -168,6 +170,19 @@ def calculate_payout(bet: int, multiplier: float) -> int:
     Gross = int(bet * multiplier). Net profit = gross - bet.
     """
     return int(bet * multiplier)
+
+
+# ---------------------------------------------------------------------------
+# Prestige
+# ---------------------------------------------------------------------------
+
+def prestige_scale(rounds: int) -> float:
+    """Share of the normal win prestige earned by cashing out after ``rounds`` correct guesses.
+
+    0.0 below the first round in HILO_PRESTIGE_BY_ROUNDS, so short, safe hands
+    can't be repeated to climb ranks.
+    """
+    return max((scale for needed, scale in HILO_PRESTIGE_BY_ROUNDS.items() if rounds >= needed), default=0.0)
 
 
 # ---------------------------------------------------------------------------

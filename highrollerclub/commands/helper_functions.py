@@ -308,7 +308,14 @@ _UNRANKED_PART: dict[str, str] = {
 
 
 def record_win(
-    conf: GuildSettings, user: User, game_slug: str, payout: int, bet: int, *, ranked: bool = True
+    conf: GuildSettings,
+    user: User,
+    game_slug: str,
+    payout: int,
+    bet: int,
+    *,
+    ranked: bool = True,
+    prestige_scale: float = 1.0,
 ) -> None:
     """Records a game win: increments lifetime and per-game stats, updates
     personal records, increments win streak, and adds prestige points.
@@ -322,6 +329,9 @@ def record_win(
     players). The money stats are still recorded, but prestige, the win streak and
     the record stats are left alone, and the win is also noted as unranked so
     titles and leaderboards can leave it out.
+
+    prestige_scale multiplies the prestige for this one win (Hi-Lo pays by rounds
+    survived); 0 leaves prestige unchanged while everything else is recorded.
 
     Does NOT call evaluate_rank — caller is responsible for that after this
     function returns.
@@ -348,7 +358,7 @@ def record_win(
     if bet > user.game_highest_bet.get(game_slug, 0):
         user.game_highest_bet[game_slug] = bet
 
-    user.prestige_points += conf.prestige_win_points * PRESTIGE_SCALE.get(game_slug, 1.0)
+    user.prestige_points += conf.prestige_win_points * PRESTIGE_SCALE.get(game_slug, 1.0) * prestige_scale
 
 
 def record_loss(

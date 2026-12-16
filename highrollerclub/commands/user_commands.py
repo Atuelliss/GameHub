@@ -139,7 +139,8 @@ _GAME_HELP: dict[str, str] = {
         "**Hi-Lo**\nA card is revealed. Predict whether the next card will be **Higher** or **Lower**. "
         "Each correct prediction multiplies your pot by the odds of that guess — long shots pay more. "
         "Cash out anytime to collect. "
-        "A wrong prediction loses your entire current pot."
+        "A wrong prediction loses your entire current pot. "
+        "Prestige is earned only by cashing out after 4 or more correct predictions."
     ),
     "double": (
         "**Double**\nPlace a bet. A virtual dice roll (47% chance by default, set by admins) is made. "

@@ -29,7 +29,7 @@ Every game has a How to Play screen in the menu, and admins can turn any game on
 - **Two payment modes:**
   - **House Chips:** players buy chips at the Teller Window with server currency. Cashing chips back out is optional and admin-controlled.
   - **Server Currency:** games use the player's bank balance directly.
-- **Ranks & prestige:** win to earn prestige, lose to drop it. The ranks are Member → Regular → High Roller → The Whale. Higher ranks can unlock bigger bets (bet multipliers are optional).
+- **Ranks & prestige:** win to earn prestige, lose to drop it. The ranks are Member → Regular → High Roller → The Whale. Higher ranks can unlock bigger bets (bet multipliers are optional). Hi-Lo pays prestige by rounds survived: cashing out after 1–3 correct guesses earns none, then 4, 5 and 6+ earn 1.5×, 2.25× and 3× the normal win points.
 - **Specialty titles:** earned for milestones like big payouts, long win streaks and lots of wins in a game.
 - **Bonus tokens:** a Bonus Bet token doubles the winnings of your next eligible game (used up win or lose), and a Free Spin token gives a free Slots pull.
 - **Scratch Cards:** a free card every cooldown period (default 24 hours). Scratch the panels to reveal a random reward from the server's prize pool.
