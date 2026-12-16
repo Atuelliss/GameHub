@@ -78,6 +78,10 @@ from ..commands.helper_functions import (
     has_bonus_bet_token,
     has_lucky_streak,
     channel_allowed,
+    odds_prestige_scale,
+    odds_prestige_win,
+    prestige_change_text,
+    prestige_loss,
     record_loss,
     record_win,
     validate_bet,
@@ -387,6 +391,19 @@ class Big6WheelView(discord.ui.View):
             ),
             inline=False,
         )
+
+        wins = " · ".join(
+            f"{SEGMENT_DISPLAY[seg]} **+{round(odds_prestige_win(self._conf, 'big6', BIG6_PAYOUTS[seg]), 2):g}**"
+            for seg in PLAYER_SEGMENTS
+        )
+        e.add_field(
+            name="Prestige",
+            value=(
+                f"Longer odds earn more:\n{wins}\n"
+                f"Losing costs **{round(prestige_loss(self._conf, self._user, 'big6'), 2):g}** at your rank."
+            ),
+            inline=False,
+        )
         await interaction.response.send_message(embed=e, ephemeral=True)
 
     async def _back_to_floor(self, interaction: discord.Interaction) -> None:
@@ -540,6 +557,8 @@ class Big6WheelView(discord.ui.View):
                 f"*{random.choice(_LOSS_FLAVOR)}*"
             )
 
+        desc += f"\n{prestige_change_text(result['prestige_change'])}"
+
         if result.get("streak_cancelled"):
             desc += "\n💔 **Your lucky streak has ended.**"
 
@@ -612,6 +631,7 @@ class Big6WheelView(discord.ui.View):
         is_win = (landed == segment)
 
         streak_cancelled = False
+        prestige_before = user.prestige_points
 
         if is_win:
             # ----------------------------------------------------------------
@@ -637,7 +657,8 @@ class Big6WheelView(discord.ui.View):
                 total_payout += bonus_token_bonus(raw_payout, bet)
 
             short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
-            record_win(conf, user, "big6", total_payout - short, bet)
+            record_win(conf, user, "big6", total_payout - short, bet,
+                       prestige_scale=odds_prestige_scale("big6", BIG6_PAYOUTS[segment]))
 
         else:
             # ----------------------------------------------------------------
@@ -678,6 +699,7 @@ class Big6WheelView(discord.ui.View):
             "is_win":           is_win,
             "payout":           total_payout,
             "token_used":       token_active,
+            "prestige_change":  user.prestige_points - prestige_before,
             "streak_cancelled": streak_cancelled,
             "rank_changed":     rank_changed,
             "old_rank":         old_rank,

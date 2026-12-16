@@ -78,6 +78,10 @@ from ..commands.helper_functions import (
     has_bonus_bet_token,
     has_lucky_streak,
     channel_allowed,
+    odds_prestige_scale,
+    odds_prestige_win,
+    prestige_change_text,
+    prestige_loss,
     record_loss,
     record_win,
     validate_bet,
@@ -445,6 +449,20 @@ class KenoView(discord.ui.View):
             inline=False,
         )
 
+        most = odds_prestige_win(self._conf, "keno", max(max(t.values()) for t in KENO_PAYTABLE.values()))
+        examples = " · ".join(
+            f"{mult}x **+{round(odds_prestige_win(self._conf, 'keno', mult - 1), 2):g}**" for mult in (2, 3.6, 7)
+        )
+        e.add_field(
+            name="Prestige",
+            value=(
+                f"Bigger payouts earn more, up to **+{round(most, 2):g}**: {examples}. "
+                "A 1x payout only returns your bet, so it earns none.\n"
+                f"Losing costs **{round(prestige_loss(self._conf, self._user, 'keno'), 2):g}** at your rank."
+            ),
+            inline=False,
+        )
+
         await interaction.response.send_message(embed=e, ephemeral=True)
 
     async def _back_to_floor(self, interaction: discord.Interaction) -> None:
@@ -606,6 +624,8 @@ class KenoView(discord.ui.View):
             f"*{flavor}*"
         )
 
+        desc += f"\n{prestige_change_text(result['prestige_change'])}"
+
         if result.get("streak_cancelled"):
             desc += "\n💔 **Your lucky streak has ended.**"
 
@@ -683,6 +703,7 @@ class KenoView(discord.ui.View):
         raw_payout = calculate_payout(bet, spots, hits)
 
         streak_cancelled = False
+        prestige_before = user.prestige_points
 
         if raw_payout > 0:
             # ----------------------------------------------------------------
@@ -706,7 +727,8 @@ class KenoView(discord.ui.View):
                 total_payout += bonus_token_bonus(raw_payout, bet)
 
             short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
-            record_win(conf, user, "keno", total_payout - short, bet)
+            record_win(conf, user, "keno", total_payout - short, bet,
+                       prestige_scale=odds_prestige_scale("keno", KENO_PAYTABLE[spots][hits] - 1))
 
         else:
             # ----------------------------------------------------------------
@@ -748,6 +770,7 @@ class KenoView(discord.ui.View):
             "spots":          spots,
             "payout":         total_payout,
             "is_win":         raw_payout > 0,
+            "prestige_change": user.prestige_points - prestige_before,
             "streak_cancelled": streak_cancelled,
             "rank_changed":   rank_changed,
             "old_rank":       old_rank,

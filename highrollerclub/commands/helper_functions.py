@@ -20,6 +20,7 @@ from ..common.constants import (
     HOLDEM_TIER_COUNT,
     LUCKY_STREAK_BONUS_PCT,
     MULTIPLIER_ELIGIBLE_GAMES,
+    ODDS_PRESTIGE_MAX_WIN,
     PRESTIGE_BY_ROUNDS,
     PRESTIGE_LOSS_BY_RANK,
     PRESTIGE_SCALE,
@@ -318,6 +319,26 @@ def rounds_prestige_scale(game_slug: str, rounds: int) -> float:
     return max((scale for needed, scale in PRESTIGE_BY_ROUNDS[game_slug].items() if rounds >= needed), default=0.0)
 
 
+def odds_prestige_scale(game_slug: str, profit_multiple: float) -> float:
+    """Share of the normal win prestige earned by a win that pays ``profit_multiple`` to 1.
+
+    For Big Six and Keno. Use the bet's own odds, without bonuses. A win that only
+    returns the bet (0 to 1) earns nothing. See ODDS_PRESTIGE_MAX_WIN for the cap.
+    """
+    return min(max(0.0, profit_multiple), ODDS_PRESTIGE_MAX_WIN / PRESTIGE_SCALE.get(game_slug, 1.0))
+
+
+def odds_prestige_win(conf: GuildSettings, game_slug: str, profit_multiple: float) -> float:
+    """Prestige earned by a Big Six or Keno win that pays ``profit_multiple`` to 1."""
+    return conf.prestige_win_points * PRESTIGE_SCALE.get(game_slug, 1.0) * odds_prestige_scale(game_slug, profit_multiple)
+
+
+def prestige_change_text(change: float) -> str:
+    """Result text for what a play did to the player's prestige. A loss at 0 prestige changes nothing."""
+    change = round(change, 2)
+    return f"Prestige: **{change:+g}**" if change else "Prestige: no change"
+
+
 def prestige_loss(conf: GuildSettings, user: User, game_slug: str) -> float:
     """Prestige this player loses for losing this game at their current rank."""
     return conf.prestige_loss_points * PRESTIGE_SCALE.get(game_slug, 1.0) * PRESTIGE_LOSS_BY_RANK.get(user.rank, 1.0)
@@ -369,7 +390,8 @@ def record_win(
     titles and leaderboards can leave it out.
 
     prestige_scale multiplies the prestige for this one win (Hi-Lo and Double
-    pay by rounds survived, see rounds_prestige_scale); 0 leaves prestige unchanged while everything else is recorded.
+    pay by rounds survived, see rounds_prestige_scale; Big Six and Keno pay by the
+    odds, see odds_prestige_scale); 0 leaves prestige unchanged while everything else is recorded.
 
     Does NOT call evaluate_rank — caller is responsible for that after this
     function returns.

@@ -75,9 +75,9 @@ def test_losses_cost_more_at_higher_ranks(rank, scale):
     conf = GuildSettings()
     user = conf.get_user(1)
     user.rank, user.prestige_points = rank, 100.0
-    record_win(conf, user, "keno", 200, 100)
+    record_win(conf, user, "horserace", 200, 100)
     assert user.prestige_points == 101.0                                   # wins are the same at every rank
-    record_loss(conf, user, "keno", 100)
+    record_loss(conf, user, "horserace", 100)
     assert user.prestige_points == pytest.approx(101.0 - 0.75 * scale)
     record_loss(conf, user, "war", 100)                                    # on top of the per-game scale
     assert user.prestige_points == pytest.approx(101.0 - 0.75 * scale * 1.25)

@@ -215,6 +215,7 @@ HOLDEM_MUCK_SECONDS = 15             # losing hands at showdown: time to show or
 # (+1 / -0.75) anything won more than ~43% of the time gains prestige on average, so at
 # full value they could be repeated for a fast climb. These keep the best play at about
 # +0.03 a round, in line with Hi-Lo.
+# Big Six and Keno wins are also scaled by what the bet pays (see ODDS_PRESTIGE_MAX_WIN).
 
 PRESTIGE_SCALE: dict[str, float] = {
     "slots":      0.3,
@@ -223,7 +224,16 @@ PRESTIGE_SCALE: dict[str, float] = {
     "blackjack":  0.4,
     "videopoker": 0.4,
     "allin":      0.3,
+    "big6":       0.3,
+    "keno":       0.3,
 }
+
+# Big Six and Keno have bets from ~45% to under 2% to win, so a flat win value drains anyone
+# who takes long odds. Their wins earn PRESTIGE_SCALE x the profit multiple (a 5:1 win earns
+# 0.3 x 5 = 1.5), up to this many times conf.prestige_win_points. The most any bet averages is
+# about +0.03 a round. Without the cap one jackpot would be worth most of a rank; raising it
+# to 5 makes 2-spot Keno worth farming.
+ODDS_PRESTIGE_MAX_WIN: float = 4.0
 
 # Extra scale on a Video Poker win only (losses keep PRESTIGE_SCALE). Jacks or Better is a
 # push, so only ~24% of hands win and ~55% lose: without this, even perfect play loses
