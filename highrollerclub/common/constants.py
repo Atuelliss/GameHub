@@ -243,8 +243,10 @@ PRESTIGE_LOSS_BY_RANK: dict[int, float] = {1: 1.0, 2: 1.05, 3: 1.10, 4: 1.15}
 # same as the last key. Tuned so repeating the best strategy gains next to nothing at the
 # default win/loss points: about +0.03 a hand for Hi-Lo, and -0.03 for Double (+0.03 at
 # its highest admin win chance). Raising a game's first value makes it farmable quickly.
+# Hi-Lo's small values at 2 and 3 only soften short hands, where a loss costs full prestige:
+# always cashing out there still loses prestige on average.
 PRESTIGE_BY_ROUNDS: dict[str, dict[int, float]] = {
-    "hilo":   {4: 1.5, 5: 2.25, 6: 3.0},
+    "hilo":   {2: 0.25, 3: 0.5, 4: 1.5, 5: 2.25, 6: 3.0},
     "double": {2: 2.5, 3: 5.0, 4: 7.5},
 }
 

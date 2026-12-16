@@ -1,4 +1,4 @@
-"""Hi-Lo prestige by rounds survived: short cash-outs leave prestige alone, longer ones pay more, losses still cost.
+"""Hi-Lo prestige by rounds survived: a one-guess cash-out leaves prestige alone, longer ones pay more, losses still cost.
 
 Run from the workspace root:  .venv/Scripts/python.exe -m pytest highrollerclub/tests -q
 """
@@ -8,6 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from highrollerclub.commands.helper_functions import prestige_loss, rounds_prestige_scale
+from highrollerclub.common.models import GuildSettings, User
 from highrollerclub.games.hi_lo import Card, Deck
 from highrollerclub.tests.test_holdem_tables import GUILD, FakeCog, member
 from highrollerclub.views.hi_lo_view import HiLoView
@@ -31,7 +33,7 @@ async def mid_hand(rounds):
     return view, conf, user, shown
 
 
-@pytest.mark.parametrize("rounds, scale", [(1, 0), (2, 0), (3, 0), (4, 1.5), (5, 2.25), (6, 3), (12, 3)])
+@pytest.mark.parametrize("rounds, scale", [(1, 0), (2, 0.25), (3, 0.5), (4, 1.5), (5, 2.25), (6, 3), (12, 3)])
 def test_cash_out_prestige_follows_rounds(rounds, scale):
     async def run():
         view, conf, user, shown = await mid_hand(rounds)
@@ -68,6 +70,31 @@ def test_guess_screen_and_rules_show_prestige():
 
         await view._show_info(SimpleNamespace(response=SimpleNamespace(send_message=send_message)))
         rules = next(f.value for f in sent[0].fields if f.name == "Prestige")
-        assert "fewer than **4**" in rules and "**6+** correct guesses: **+3**" in rules
+        assert "fewer than **2**" in rules and "**3** correct guesses: **+0.5**" in rules
+        assert "**6+** correct guesses: **+3**" in rules
 
     asyncio.run(run())
+
+
+def best_average(rank, rounds=14):
+    """Average prestige a hand from the best possible play, stopping or guessing by the card showing.
+
+    Works back from the last round. Every other rank is treated as equally likely next,
+    which is within a hair of the real 52-card deck.
+    """
+    conf = GuildSettings()
+    loss = prestige_loss(conf, User(rank=rank), "hilo")
+    cash = [conf.prestige_win_points * rounds_prestige_scale("hilo", k) for k in range(rounds + 1)]
+    value = [cash[rounds]] * 13  # by card rank, lowest to highest
+    for k in range(rounds - 1, -1, -1):
+        guess = [
+            max((sum(side) - (12 - len(side)) * loss) / 12 for side in (value[r + 1:], value[:r]) if side)
+            for r in range(13)
+        ]
+        value = [max(g, cash[k]) if k else g for g in guess]  # no cash-out before the first guess
+    return sum(value) / 13
+
+
+def test_hi_lo_is_not_worth_farming():
+    assert 0 < best_average(rank=1) < 0.04
+    assert best_average(rank=4) < best_average(rank=1)
