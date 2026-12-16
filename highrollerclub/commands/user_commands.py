@@ -174,7 +174,7 @@ _GAME_HELP: dict[str, str] = {
     ),
     "videopoker": (
         "**Video Poker**\nYou're dealt 5 cards. Choose which to hold, then draw replacements for the rest. "
-        "Payouts follow standard Jacks-or-Better table: pair of Jacks or better, two pair, three-of-a-kind, "
+        "Payouts follow the standard Jacks-or-Better table: a pair of Jacks or better returns your bet, and you win with two pair, three-of-a-kind, "
         "straight, flush, full house, four-of-a-kind, straight flush, royal flush."
     ),
     "horserace": (

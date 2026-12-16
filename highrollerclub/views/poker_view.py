@@ -37,7 +37,9 @@ Bonus stacking order (win only)
      consume_bonus_bet_token() returns False without consuming; token safe.
 
 On any loss (payout == 0): cancel_lucky_streak(user) if active.
-"nothing" hand is a loss. "jacks_or_better" and above are wins.
+"nothing" hand is a loss. "two_pair" and above are wins.
+"jacks_or_better" is a push, as in Blackjack: the bet is returned, no bonus applies,
+and no win or loss is recorded (prestige, win streak and Lucky Streak are unchanged).
 
 get_game_rng() must NOT be called for "videopoker" -- it is a CARD_MATH_GAMES
 game. Win probability is determined by deck math.
@@ -108,7 +110,7 @@ _WIN_FLAVOR: dict[str, str] = {
     "straight":       "Five straight. A disciplined hand.",
     "three_of_a_kind": "Three of a kind. You found the edge.",
     "two_pair":       "Two pair. Not glamorous -- but profitable.",
-    "jacks_or_better": "Jacks or better. Even money, and you came through.",
+    "jacks_or_better": "Jacks or better. You live to play another hand.",
 }
 
 _LOSS_FLAVOR: list[str] = [
@@ -126,17 +128,20 @@ _LOSS_FLAVOR: list[str] = [
 # Paytable display (for How to Play and idle embed)
 # ---------------------------------------------------------------------------
 
-_PAYTABLE_DISPLAY: list[tuple[str, str, int]] = [
-    ("royal_flush",     "Royal Flush",      800),
-    ("straight_flush",  "Straight Flush",    50),
-    ("four_of_a_kind",  "Four of a Kind",    25),
-    ("full_house",      "Full House",         9),
-    ("flush",           "Flush",              6),
-    ("straight",        "Straight",           4),
-    ("three_of_a_kind", "Three of a Kind",    3),
-    ("two_pair",        "Two Pair",           2),
-    ("jacks_or_better", "Jacks or Better",    1),
+_PAYTABLE_NAMES: list[tuple[str, str]] = [
+    ("royal_flush",     "Royal Flush"),
+    ("straight_flush",  "Straight Flush"),
+    ("four_of_a_kind",  "Four of a Kind"),
+    ("full_house",      "Full House"),
+    ("flush",           "Flush"),
+    ("straight",        "Straight"),
+    ("three_of_a_kind", "Three of a Kind"),
+    ("two_pair",        "Two Pair"),
+    ("jacks_or_better", "Jacks or Better (bet back)"),
 ]
+
+# Read from VP_PAYTABLE so the table players see always matches what is paid.
+_PAYTABLE_TEXT = "\n".join(f"`{VP_PAYTABLE[slug]:>3}x`  {name}" for slug, name in _PAYTABLE_NAMES)
 
 
 # ---------------------------------------------------------------------------
@@ -380,15 +385,13 @@ class VideoPokerView(discord.ui.View):
             "2. Click each card you want to **HOLD** (green = held).\n"
             "3. Click **Draw** -- all non-held cards are replaced.\n"
             "4. Your final hand is evaluated for the payout below.\n\n"
-            "A **pair of Jacks, Queens, Kings, or Aces** is the minimum qualifying hand."
+            "A **pair of Jacks, Queens, Kings, or Aces** is a **push**: your bet comes back, "
+            "and it counts as neither a win nor a loss. **Two pair** or better wins."
         )
 
-        paytable_lines = []
-        for _, name, net in _PAYTABLE_DISPLAY:
-            paytable_lines.append(f"`{net:>3}:1`  {name}")
         e.add_field(
-            name="Paytable (net payout)",
-            value="\n".join(paytable_lines),
+            name="Paytable (total returned, including your bet)",
+            value=_PAYTABLE_TEXT,
             inline=False,
         )
 
@@ -396,7 +399,7 @@ class VideoPokerView(discord.ui.View):
             name="Bonuses",
             value=(
                 "• **Lucky Streak** -- adds 25% of your winnings on any win; "
-                "cancelled on any loss\n"
+                "cancelled on any loss, unaffected by a push\n"
                 "• Multiplier Wheel and Bonus Bet Token do not apply to Video Poker"
             ),
             inline=False,
@@ -471,15 +474,11 @@ class VideoPokerView(discord.ui.View):
         desc = (
             "**Jacks or Better -- 9/6 paytable.**\n\n"
             "Deal 5 cards, hold the ones you want, draw replacements. "
-            "A pair of Jacks or better qualifies for a payout. "
-            "Royal Flush pays **800:1**.\n\n"
+            "A pair of Jacks or better returns your bet; two pair or better wins. "
+            f"Royal Flush returns **{VP_PAYTABLE['royal_flush']}x** your bet.\n\n"
         )
 
-        paytable_lines = [
-            f"`{net:>3}:1`  {name}"
-            for _, name, net in _PAYTABLE_DISPLAY
-        ]
-        desc += "**Paytable (net):**\n" + "\n".join(paytable_lines)
+        desc += "**Paytable (total returned, including your bet):**\n" + _PAYTABLE_TEXT
 
         mul = get_pending_multiplier(user)
         if mul is not None:
@@ -559,6 +558,13 @@ class VideoPokerView(discord.ui.View):
                 f"*(+{net:,} profit)*\n"
                 f"*{flavor}*"
             )
+        elif result["is_push"]:
+            desc = (
+                f"**Final hand:**\n{card_display}\n\n"
+                f"↩️ **{hand_name}: Push**\n"
+                f"Your bet of **{bet:,}** {cur} is returned.\n"
+                f"*{_WIN_FLAVOR[hand_rank]}*"
+            )
         else:
             flavor = random.choice(_LOSS_FLAVOR)
             desc = (
@@ -614,7 +620,8 @@ class VideoPokerView(discord.ui.View):
         # 2. Evaluate final hand.
         hand_rank  = evaluate_hand(self._hand)
         raw_payout = calculate_vp_payout(bet, hand_rank)
-        is_win     = raw_payout > 0
+        is_win     = raw_payout > bet
+        is_push    = raw_payout == bet  # Jacks or Better: the bet comes back
 
         # 3. Bonus Bet Token -- "videopoker" NOT in BONUS_BET_TOKEN_ELIGIBLE_GAMES.
         #    consume_bonus_bet_token() checks eligibility internally and returns
@@ -651,6 +658,11 @@ class VideoPokerView(discord.ui.View):
 
             short = await credit_balance(member, conf, user, total_payout, interaction=interaction)
             record_win(conf, user, "videopoker", total_payout - short, bet)
+
+        elif is_push:
+            # Return the bet. No bonus and no record_win / record_loss, as in Blackjack.
+            total_payout = raw_payout
+            await credit_balance(member, conf, user, total_payout, interaction=interaction)
 
         else:
             # ----------------------------------------------------------------
@@ -689,6 +701,7 @@ class VideoPokerView(discord.ui.View):
             "hand":           list(self._hand),
             "hand_rank":      hand_rank,
             "is_win":         is_win,
+            "is_push":        is_push,
             "payout":         total_payout,
             "streak_cancelled": streak_cancelled,
             "rank_changed":   rank_changed,

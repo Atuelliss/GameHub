@@ -13,12 +13,12 @@ from highrollerclub.commands.helper_functions import record_loss, record_win
 from highrollerclub.common.constants import PRESTIGE_SCALE
 from highrollerclub.common.models import GuildSettings
 
-# Best chances to win and lose a round at default settings (blackjack's missing part is pushes).
+# Best chances to win and lose a round at default settings (the missing part is pushes in blackjack and video poker).
 BEST_PLAY = {
     "war": (0.503, 0.497),
     "roulette": (18 / 38, 20 / 38),
     "blackjack": (0.436, 0.480),
-    "videopoker": (0.471, 0.529),
+    "videopoker": (0.240, 0.545),
     "allin": (0.45, 0.55),
 }
 

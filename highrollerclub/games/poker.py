@@ -36,6 +36,7 @@ Payout convention (GROSS -- profit + returned stake)
   calculate_vp_payout(bet, hand_rank) = bet * VP_PAYTABLE[hand_rank]
   Loss (nothing) returns 0. The caller is responsible for not calling
   credit_balance when payout == 0.
+  jacks_or_better returns exactly the bet: a push, not a win.
 
 Video Poker is a CARD_MATH_GAMES game. get_game_rng() must NOT be called
 for the "videopoker" slug. The full 52-card deck is dealt and drawn from
@@ -110,18 +111,20 @@ class Deck:
 # Video Poker -- Jacks or Better paytable
 # ---------------------------------------------------------------------------
 
-# Gross multipliers (includes returned stake).
-# Net ratio = value - 1 (e.g. royal_flush nets 800x the bet).
+# Gross multipliers: the total returned, INCLUDING the stake. Real 9/6 paytables are
+# quoted this way ("9 for 1"), so these are the standard numbers as they are. Don't add
+# 1 for the stake: that pays an extra bet on every winning hand (a 145% return).
+# With perfect play this table returns 99.54%.
 VP_PAYTABLE: dict[str, int] = {
-    "royal_flush":     801,
-    "straight_flush":   51,
-    "four_of_a_kind":   26,
-    "full_house":       10,
-    "flush":             7,
-    "straight":          5,
-    "three_of_a_kind":   4,
-    "two_pair":          3,
-    "jacks_or_better":   2,
+    "royal_flush":     800,
+    "straight_flush":   50,
+    "four_of_a_kind":   25,
+    "full_house":        9,
+    "flush":             6,
+    "straight":          4,
+    "three_of_a_kind":   3,
+    "two_pair":          2,
+    "jacks_or_better":   1,  # push: the bet comes back
     "nothing":           0,
 }
 
